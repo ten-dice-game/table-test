@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What’s live: 10 Dice game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="../test/icon-512.png">
+<link rel="stylesheet" href="../test/app.css">
+<style>main{max-width:720px}section{margin-bottom:36px}h2{font-size:30px}h3{font-size:20px;margin-top:18px}ul{margin:8px 0;padding-left:20px}a.go{display:inline-block;margin-top:8px;color:var(--accent);font-weight:600}</style>
+</head>
+<body>
+<header class="top"><h1>What’s live</h1><p>10 Dice game</p></header>
+<main id="out"><p class="empty">Loading…</p></main>
+<script type="module">
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const load = async p => { try { const r = await fetch(p, {cache: 'no-store'}); return r.ok ? await r.json() : null; } catch { return null; } };
+const [live, test] = await Promise.all([load('../version.json'), load('../test/version.json')]);
+const day = d => new Date(d + 'T12:00').toLocaleDateString(undefined, {month: 'long', day: 'numeric', year: 'numeric'});
+const list = cs => cs.map(c => `<h3>Version ${esc(c.version)}${c.live ? `, live since ${day(c.live)}` : ''}</h3><ul>${c.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`).join('');
+const waiting = test ? test.changes.filter(c => !live || !live.changes.some(l => l.version === c.version)) : [];
+document.getElementById('out').innerHTML = !test && !live ? '<p>Couldn’t load the versions. Check your connection and refresh.</p>' :
+  `<section><h2>Waiting on the test link</h2>${waiting.length ? `<p class="sub">Not live yet. Try it, then tell Claude “publish”.</p>${list(waiting)}` : '<p class="sub">Nothing. The test link and the live app are the same.</p>'}<a class="go" href="../test/">Open the test version</a></section>
+  <section><h2>Live now</h2>${live ? `${list(live.changes)}<a class="go" href="../">Open the live app</a>` : '<p class="sub">Nothing yet. The first version is still being tested.</p>'}</section>`;
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "version": "0.1",
+  "changes": [
+    {
+      "version": "0.1",
+      "notes": [
+        "First version of the full game on its own site, with rules v0.8.",
+        "Sign in with Google and only you can play as you. Guests can use a name and an optional PIN.",
+        "Leave a game and come back to it. It only ends when someone ends it or the last player closes it, and a pop-up explains each choice.",
+        "Turns from games that end early still count in the odds and player stats.",
+        "If the host leaves, someone else takes over.",
+        "The player whose turn it is always stays highlighted, also after an undo.",
+        "Show a table on a TV with a 6-letter code."
+      ]
+    }
+  ]
+}
