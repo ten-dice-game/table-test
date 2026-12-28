@@ -1,4 +1,5 @@
 import {connect, env} from './net.js';
+import * as alerts from './alerts.js';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -109,7 +110,7 @@ const myId = () => (!ident ? null : ident.kind === 'google' ? 'u-' + uid : 'p-' 
 const W = () => ({dev, uid});
 const mySeat = () => ({id: myId(), name: ident.name, kind: ident.kind, uid: ident.kind === 'google' ? uid : null, pid: ident.pid || null, guest: ident.kind === 'guest', ctl: dev});
 const prof = pid => profiles.find(p => p.pid === pid);
-function setIdent(x) { ident = x; store.set('td-ident-' + env, x && x.kind === 'guest' ? JSON.stringify(x) : 'null'); gflow = null; err = ''; gate = ''; if (net) { net.who = x ? x.name : ''; } route(); }
+function setIdent(x) { ident = x; store.set('td-ident-' + env, x && x.kind === 'guest' ? JSON.stringify(x) : 'null'); gflow = null; err = ''; gate = ''; if (net) { net.who = x ? x.name : ''; if (x && x.kind !== 'tv') alerts.refresh(net); } route(); }
 const sha = async (pid, pin) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('10dice:' + pid + ':' + pin)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
 function lev(a, b) { const m = a.length, n = b.length, d = Array.from({length: m + 1}, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
 const close = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); return lev(a, b) <= 2 || (a.length >= 3 && b.startsWith(a.slice(0, 3))); };
@@ -406,6 +407,20 @@ function ensureHubSubs(ids) {
 }
 const lastActive = g => Math.max(Date.parse(g.updatedAt || g.createdAt) || 0, ...(hubSeats[g.id] || []).map(x => x.at || 0));
 const iHost = g => (g.hostDev ? g.hostDev === dev : g.host === uid);
+// The switch for "a table is open" alerts on this phone.
+function alertRow() {
+  const s = alerts.state(net); if (s === 'none' || s === 'no') return '';
+  return `<div class="alertrow"><span><b>Table alerts ${s === 'on' ? 'are on' : 'are off'}</b><span class="note">${s === 'on' ? 'This device gets a notification when a friend opens a table.' : 'Get a notification on this device when a friend opens a table.'}</span></span><button class="small" data-act="alerts" ${busy === 'alerts' ? 'disabled' : ''}>${busy === 'alerts' ? 'One moment…' : s === 'on' ? 'Turn off' : 'Turn on'}</button></div>`;
+}
+async function switchAlerts() {
+  const s = alerts.state(net); if (busy) return;
+  if (s === 'home') return askUser('Add the game to your Home Screen first', 'iPhones only allow notifications from games on the Home Screen.<ol class="steps"><li>Tap <b>Copy the invite</b> below.</li><li>In Safari, tap the Share button, then <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open 10 Dice from the new icon. If it asks for the invite, paste it.</li><li>Sign in, then tap <b>Turn on</b> here again.</li></ol>', [['Copy the invite', '', () => copy(`${location.origin}${location.pathname}#k=${member.key}`, 'Invite link'), 'primary']], 'Close');
+  if (s === 'blocked') return askUser('Notifications are blocked', 'This device is set to block notifications from the game. Allow them for this page in your browser’s or phone’s settings, then come back and turn alerts on.', [], 'Close');
+  busy = 'alerts'; err = ''; render();
+  try { if (s === 'on') { await alerts.turnOff(net); msg = 'Table alerts are off on this device.'; } else if (await alerts.turnOn(net)) msg = 'Table alerts are on for this device.'; }
+  catch (e) { err = s === 'on' ? 'Alerts couldn’t be turned off. Check your signal and try again.' : 'Alerts couldn’t be turned on. Check your signal and try again.'; }
+  busy = ''; render();
+}
 function hubView() {
   const tv = ident.kind === 'tv', open = openGames.filter(g => g.status === 'lobby' && lastActive(g) > clock() - 6 * 36e5), inplay = openGames.filter(g => ['playing', 'rolloff', 'tiebreak'].includes(g.status) && recent(g, 12));
   ensureHubSubs(open.map(g => g.id));
@@ -416,7 +431,7 @@ function hubView() {
     const ss = hubSeats[g.id] || [], mine = ss.some(s => s.id === myId() || s.ctl === dev), canClose = !tv && (iHost(g) || (hubSeats[g.id] && !ss.length));
     return `<div class="tbl"><span><b>${esc(String(g.id).toUpperCase())}</b> <span class="tag">host: ${esc(g.hostName || '?')}${iHost(g) ? ' (you)' : ''}</span> <span class="tag ver-${skinOf(g)}">${skinOf(g) === 'generic' ? 'Generic' : 'Original'}</span></span><span class="row">${canClose ? `<button class="small" data-act="closetbl" data-v="${esc(g.id)}">Close</button>` : ''}<button class="primary" data-act="open" data-v="${esc(g.id)}">${tv ? 'Watch' : mine ? 'Go back in' : 'Join'}</button></span><span class="ppl">${ss.length ? `${ss.length} seated: ${ss.map(s => esc(s.name)).join(', ')}` : hubSeats[g.id] ? 'Nobody seated yet' : 'Checking who’s here…'}</span></div>`;
   }).join('') : '<p class="empty">No open tables right now. Start one!</p>';
-  h += '</div><h3 style="margin-top:20px">Games in progress</h3><div class="tables">';
+  h += '</div>' + (tv ? '' : alertRow()) + '<h3 style="margin-top:20px">Games in progress</h3><div class="tables">';
   h += inplay.length ? inplay.map(g => {
     const mine = (g.seats || []).some(s => T.controls(s, W()) || s.id === myId());
     return `<div class="tbl locked"><span><b>${esc(String(g.id).toUpperCase())}</b> <span class="tag live">Round ${g.round} of 10</span> <span class="tag ver-${skinOf(g)}">${skinOf(g) === 'generic' ? 'Generic' : 'Original'}</span></span><span class="row">${iHost(g) ? `<button class="small" data-act="closetbl" data-v="${esc(g.id)}">End game</button>` : ''}<button class="${mine ? 'primary' : ''}" data-act="open" data-v="${esc(g.id)}">${mine ? 'Rejoin' : 'Watch'}</button></span><span class="ppl">${(g.seats || []).map(s => esc(s.name)).join(', ')}</span></div>`;
@@ -932,7 +947,7 @@ async function importFile(file) {
 }
 function csv(rows) { return rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n'); }
 function adminList() { return games.filter(g => Array.isArray(g.seats) && Array.isArray(g.turns) && g.seats.length && (adminSel.rules === 'all' || g.rulesVersion === adminSel.rules) && (adminSel.excluded || !g.excluded)); }
-function copy(text, what) { try { navigator.clipboard.writeText(text).then(() => { msg = `${what} copied. Paste it into a spreadsheet.`; render(); setTimeout(() => { msg = ''; render(); }, 3000); }, () => { err = 'Your browser blocked copying.'; render(); }); } catch (e) { err = 'Your browser blocked copying.'; render(); } }
+function copy(text, what) { try { navigator.clipboard.writeText(text).then(() => { msg = `${what} copied.${what === 'Invite link' ? '' : ' Paste it into a spreadsheet.'}`; render(); setTimeout(() => { msg = ''; render(); }, 3000); }, () => { err = 'Your browser blocked copying.'; render(); }); } catch (e) { err = 'Your browser blocked copying.'; render(); } }
 
 /* ---------- actions ---------- */
 async function act(a, v) {
@@ -949,6 +964,7 @@ async function act(a, v) {
       catch (e) { const c = String(e.code); err = /popup-closed|cancelled/.test(c) ? '' : /popup-blocked/.test(c) ? 'Your browser blocked the Google window. Allow pop-ups for this page and try again.' : /unauthorized-domain|operation-not-allowed|configuration-not-found/.test(c) ? 'Google sign-in isn’t switched on for this site yet.' : 'Google sign-in didn’t finish. Try again.'; }
       busy = ''; return render();
     }
+    case 'alerts': return switchAlerts();
     case 'oldpick': return takeOld(v);
     case 'unlink': return askUser(`Unlink ${oldName(v)}?`, '', [['Unlink', 'Those old games stop counting for this player, and someone else can pick that name.', () => net.set('links/' + v, null).catch(() => { err = PERM; render(); }), 'primary']]);
     case 'invite': {
@@ -968,7 +984,7 @@ async function act(a, v) {
     case 'gnew': { const f = gflow; if (f) return guestCreate(f.purpose, f.name, f.pin); return; }
     case 'create': {
       const id = rid(5), g = T.newGame(id, uid, ident.name, dev, store.get('td-skin') || 'original');
-      try { await net.create(g); gid = id; await writeSeat(mySeat()); gid = null; go('#t-' + id); }
+      try { await net.create(g); gid = id; await writeSeat(mySeat()); gid = null; alerts.announce(id); go('#t-' + id); }
       catch (e) { err = PERM; render(); }
       return;
     }
@@ -1199,7 +1215,7 @@ async function tvSubmit(code) {
     inviteKey = c.key; tvUser = true; if (c.gid) history.replaceState(null, '', '#t-' + c.gid); await begin();
   } catch (e) { err = 'Couldn’t connect. Try again.'; render(); }
 }
-async function leaveDevice() { store.set('td-ident-' + env, 'null'); try { if (tvUser || (member && member.tv) || net.isGoogle) await net.signOut(); else { ident = null; gflow = null; return render(); } } catch (e) {} location.reload(); }
+async function leaveDevice() { store.set('td-ident-' + env, 'null'); if (alerts.state(net) === 'on') await alerts.turnOff(net).catch(() => {}); try { if (tvUser || (member && member.tv) || net.isGoogle) await net.signOut(); else { ident = null; gflow = null; return render(); } } catch (e) {} location.reload(); }
 const setProfiles = v => { profiles = Object.entries(v || {}).map(([pid, p]) => ({...p, pid})).filter(p => p.name); };
 const redraw = () => { const f = document.activeElement; if ((view === 'home' || view === 'admin' || !ident) && !(f && /INPUT|SELECT/.test(f.tagName)) && !(document.querySelector('.oldlink') || {}).open) render(); };
 function merge() { const live = new Set(openGames.map(g => g.id)); games = openGames.concat(done.filter(g => !live.has(g.id))); redraw(); }

@@ -1,6 +1,12 @@
 {
-  "version": "0.1",
+  "version": "0.2",
   "changes": [
+    {
+      "version": "0.2",
+      "notes": [
+        "Table alerts: switch them on to get a notification when a friend opens a table, and off again any time. iPhones need the game on the Home Screen first."
+      ]
+    },
     {
       "version": "0.1",
       "notes": [

@@ -39,7 +39,7 @@ export async function connect({ emulator } = {}) {
   const app = initializeApp(emulator ? { ...firebaseConfig, databaseURL: `http://127.0.0.1:${emulator}?ns=demo-ten-dice-default-rtdb`, apiKey: 'practice', projectId: 'demo-ten-dice' } : firebaseConfig, 'play'); // its own name, so signing in here doesn't touch the Scorekeeper
   const auth = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence], popupRedirectResolver: A.browserPopupRedirectResolver });
   if (emulator) A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  return new Net(A, D, auth, D.getDatabase(app));
+  return Object.assign(new Net(A, D, auth, D.getDatabase(app)), { app, lib: FB });
 }
 
 class Net {

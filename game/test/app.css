@@ -488,3 +488,6 @@ body:has(.gscreen) .testbar#testing{display:none}
   .strip.many .streak{grid-column:1/-1}
   .gmain:has(.strip.many .pchip:nth-child(6)) .tablewrap{height:calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 }
+.alertrow{display:flex;gap:14px;align-items:center;justify-content:space-between;margin-top:16px;padding:12px 14px;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:12px}
+.alertrow .note{display:block;margin:2px 0 0}
+.steps{margin:12px 0 0;padding-left:1.3em;text-align:left}.steps li{margin:6px 0}
