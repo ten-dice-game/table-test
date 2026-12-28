@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>10 Dice table test</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>10 Dice <span>table test</span></h1>
+  <div id="line" role="status">Connecting</div>
+</header>
+
+<main id="home" hidden>
+  <p class="intro">This is a bare table for checking that every screen stays in step. Nothing here is saved to your stats.</p>
+  <label>Your name <input id="name" maxlength="16" autocomplete="nickname" placeholder="Name, or TV"></label>
+  <section>
+    <h2>Join a table</h2>
+    <label>Table code <input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCDE"></label>
+    <div class="row"><button id="join" class="main">Join and play</button><button id="watch">Just watch</button></div>
+  </section>
+  <section>
+    <h2>Open a new table</h2>
+    <div class="row"><button id="open3">3-round game</button><button id="open10">10-round game</button></div>
+  </section>
+  <p id="homeError" class="error" role="alert"></p>
+</main>
+
+<main id="table" hidden>
+  <div class="bar">
+    <div>Table <strong id="tcode"></strong></div>
+    <div id="where"></div>
+    <button id="share">Copy link</button>
+  </div>
+  <div class="cols">
+    <div class="play">
+      <p id="status" aria-live="polite"></p>
+      <div id="board" role="group" aria-label="Dice rows"></div>
+      <div id="actions"></div>
+      <p id="last"></p>
+    </div>
+    <div class="side">
+      <h2>Players</h2>
+      <ol id="players"></ol>
+      <h2>Everybody tap</h2>
+      <p class="hint">All tap at the same moment. No tap should go missing.</p>
+      <div class="row"><button id="tap">Tap</button><span id="taps"></span></div>
+    </div>
+  </div>
+  <section class="sync">
+    <h2>Are the screens in step?</h2>
+    <p id="verdict"></p>
+    <table>
+      <thead><tr><th>Screen</th><th>Now</th><th>Usual delay</th><th>Slowest</th></tr></thead>
+      <tbody id="devices"></tbody>
+    </table>
+    <p id="wakes" class="hint"></p>
+    <div class="row"><button id="copy">Copy results</button></div>
+  </section>
+  <section id="robotBox">
+    <h2>Fill seats with robots</h2>
+    <p class="hint">Each robot signs in and connects on its own, like a real phone. Keep this window open and in front while they play.</p>
+    <div class="row"><button id="robot1">Add 1 robot</button><button id="robot5">Add 5 robots</button><span id="robotNote"></span></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
