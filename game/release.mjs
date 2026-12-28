@@ -5,6 +5,11 @@ const [cmd] = process.argv.slice(2), info = JSON.parse(fs.readFileSync('test/ver
 if (!/^\d+\.\d+$/.test(info.version) || info.changes[0].version !== info.version) throw new Error('test/version.json: the first entry in changes must match version');
 const page = fs.readFileSync('test/index.html', 'utf8').replace(/data-version="[\d.]+"/, `data-version="${info.version}"`).replace(/\?v=[\d.]+"/g, `?v=${info.version}"`);
 fs.writeFileSync('test/index.html', page);
+// The files load each other by version too. Otherwise a phone can mix a new file with an old one it still has saved, and the page won't start.
+for (const f of fs.readdirSync('test').filter(f => f.endsWith('.js'))) {
+  const js = fs.readFileSync(`test/${f}`, 'utf8'), out = js.replace(/(from '\.\/\w+\.js)(\?v=[\d.]+)?'/g, `$1?v=${info.version}'`);
+  if (out !== js) fs.writeFileSync(`test/${f}`, out);
+}
 if (cmd === 'publish') {
   const live = fs.existsSync('version.json') ? JSON.parse(fs.readFileSync('version.json', 'utf8')).version : '';
   if (live === info.version) throw new Error(`${live} is already live. Raise the version in test/version.json first.`);

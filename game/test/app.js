@@ -1,5 +1,5 @@
-import {connect, env} from './net.js';
-import * as alerts from './alerts.js';
+import {connect, env} from './net.js?v=0.3';
+import * as alerts from './alerts.js?v=0.3';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

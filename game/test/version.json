@@ -1,6 +1,12 @@
 {
-  "version": "0.2",
+  "version": "0.3",
   "changes": [
+    {
+      "version": "0.3",
+      "notes": [
+        "Fixed the page getting stuck on \"Setting up the table\" right after an update."
+      ]
+    },
     {
       "version": "0.2",
       "notes": [
