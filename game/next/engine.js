@@ -21,6 +21,10 @@ window.TD = (() => {
   };
   const setNames = n => { ['pentagon', 'f93', 'twin', 'fill', 'bushed'].forEach(k => { if (n && typeof n[k] === 'string') SKINS.original[k] = n[k]; }); };
   const names = g => SKINS[g && g.skin === 'generic' ? 'generic' : 'original'];
+  // Saved text never holds the group's own names, because anyone can read a saved game. It says {fill} and so on, and told() fills in the name when it's shown.
+  const PRIVATE = ['pentagon', 'f93', 'twin', 'fill', 'bushed'];
+  const written = g => (g && g.skin === 'generic' ? SKINS.generic : {...SKINS.original, ...Object.fromEntries(PRIVATE.map(k => [k, `{${k}}`]))});
+  const told = (text, g) => String(text == null ? '' : text).replace(/\{(pentagon|f93|twin|fill|bushed)\}/g, (_, k) => names(g)[k]);
 
   function evalFirst(c) {
     if (all6(c) && F.some(f => c[f] === 5)) return {result: 'bushed', score: 0};
@@ -91,7 +95,7 @@ window.TD = (() => {
 
   /* ---------- table setup ---------- */
   function newGame(id, host, hostName, hostDev, skin) {
-    return {id, rulesVersion: RULES, app: 'online-3', mode: 'online', skin: skin === 'generic' ? 'generic' : 'original', createdAt: now(), host, hostName, hostDev: hostDev || null,
+    return {id, rulesVersion: RULES, app: 'online-3', mode: 'online', skin: skin === 'original' ? 'original' : 'generic', createdAt: now(), host, hostName, hostDev: hostDev || null,
       status: 'lobby', order: [], openMode: 'roll', openEpoch: 1, seats: [], round: 1, turnIdx: 0, cur: null, turns: [], rolloffs: [], log: [], note: '', v: 1};
   }
   // seats: clockwise list. mode 'roll': winnerId goes first, then clockwise; 'choose': list order as given.
@@ -149,7 +153,7 @@ window.TD = (() => {
     return true;
   }
   function describe(rec, name, g) {
-    const N = names(g); let what = N[rec.result];
+    const N = written(g); let what = N[rec.result];
     if (rec.result === 'f93') what += ` in ${rec.num}s` + (rec.num >= 5 ? (rec.gamble ? `, ${N.gambleV} ${rec.gdice.join(' ')}` : ', kept the 0') : '');
     const how = rec.moves && rec.moves.length ? ` after ${rec.moves.length} single-die roll${rec.moves.length === 1 ? '' : 's'}` : ' on the first roll';
     return rec.result === 'bushed' ? `${name} rolled ${N.bushed} and wins the game!` : `${name}: ${what}${how} → ${fmt(rec.score)}`;
@@ -213,7 +217,7 @@ window.TD = (() => {
   const doTiebreak = g => g.status === 'tiebreak' && resolveTiebreak(g, g.tb.key, autoRolls(g.tb.players.map(p => g.seats[p].id), false));
   function over(g, reason, p) {
     g.status = 'over'; g.endReason = reason; g.winner = p; g.finishedAt = now();
-    log(g, 'over', `${g.seats[p].name} wins! (${{bushed: names(g).bushed, cap: 'someone hit 100', rounds: 'after 10 rounds'}[reason] || reason})`);
+    log(g, 'over', `${g.seats[p].name} wins! (${{bushed: written(g).bushed, cap: 'someone hit 100', rounds: 'after 10 rounds'}[reason] || reason})`);
   }
 
   /* ---------- host undo ---------- */
@@ -227,7 +231,7 @@ window.TD = (() => {
     g.status = 'playing'; g.cur = null;
     ['ro', 'tb', 'winner', 'endReason', 'finishedAt', 'tiebreak', 'last', 'awaitPass', 'roShow'].forEach(k => { delete g[k]; });
     (g.undos = g.undos || []).push({at: now(), by: by || null, turn: t});
-    g.note = `Host undid ${nm}’s turn from round ${t.round} (${names(g)[t.result]}, ${fmt(t.score)}). ${nm} rolls again.`;
+    g.note = `Host undid ${nm}’s turn from round ${t.round} (${written(g)[t.result]}, ${fmt(t.score)}). ${nm} rolls again.`;
     log(g, 'undo', g.note);
     return true;
   }
@@ -266,7 +270,7 @@ window.TD = (() => {
     return true;
   }
 
-  return {SKINS, names, ackRolloff, canPass, pass, PASS_ANYONE_MS, endEarly, setHost, moveSeat, setClock, setNames, now, RULES, ROUNDS, CAP, F, setRnd, roll, sum, counts, evalFirst, evalMove, totals, bests, standings, zeroed, zeroStreak, fmt,
+  return {SKINS, names, told, ackRolloff, canPass, pass, PASS_ANYONE_MS, endEarly, setHost, moveSeat, setClock, setNames, now, RULES, ROUNDS, CAP, F, setRnd, roll, sum, counts, evalFirst, evalMove, totals, bests, standings, zeroed, zeroStreak, fmt,
     controls, isHost, canAct, deriveRolls, autoRolls, newGame, launch, roll10, move, decide, describe, resolveRolloff, doRolloff,
     finish, resolveTiebreak, doTiebreak, undoLast};
 })();

@@ -1,6 +1,6 @@
-import {connect, env} from './net.js?v=0.11';
-import * as alerts from './alerts.js?v=0.11';
-import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=0.11';
+import {connect, env} from './net.js?v=0.12';
+import * as alerts from './alerts.js?v=0.12';
+import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=0.12';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -418,7 +418,7 @@ const pct = (a, b) => (b ? Math.round(100 * a / b) + '%' : '–');
 function renderWho() {
   const btn = (a, l) => `<button data-act="${a}">${l}</button>`;
   whoEl.innerHTML = !ident || !ready || gate ? '' : ident.kind === 'tv' ? `<span class="whoami">TV screen</span>${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('switch', 'Stop watching')}`
-    : `<span class="whoami"><span class="lbl">Playing as </span><b>${esc(ident.name)}</b><span class="lbl"> · ${ident.kind === 'google' ? 'Google account' : 'guest'}</span></span>${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('invite', 'Invite')}${btn('tv', 'Show on TV')}${canAdmin && view !== 'admin' ? btn('admin', 'Admin') : ''}${btn('switch', ident.kind === 'google' ? 'Sign out' : 'Switch player')}`;
+    : `<span class="whoami"><span class="lbl">Playing as </span><b>${esc(ident.name)}</b><span class="lbl"> · ${ident.kind === 'google' ? 'Google account' : 'guest'}</span></span>${canAdmin && view !== 'admin' ? btn('admin', 'Admin') : ''}${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('invite', 'Invite')}${btn('tv', 'Show on TV')}${btn('switch', ident.kind === 'google' ? 'Sign out' : 'Switch player')}`;
 }
 /* ---------- pop-ups that explain what a button does before it does it ---------- */
 const dlg = document.createElement('dialog'); dlg.id = 'ask'; document.body.appendChild(dlg);
@@ -504,9 +504,9 @@ function gateView(k) {
   if (k === 'name') { // signed in with Google for the first time
     const fn = net.firstName, free = oldFree().map(id => [id, oldName(id)]), near = free.filter(([, n]) => fn && close(fn, n)), pick = (near.length ? near : free).sort((a, b) => a[1].localeCompare(b[1])), more = near.length && free.length > near.length;
     const b = ([id, n]) => `<button data-act="oldpick" data-v="${esc(id)}">That’s me: <b>${esc(n)}</b> <span class="note">${id.startsWith('u-') ? 'Claude sign-in' : 'guest'}${id.startsWith('p-') && prof(id.slice(2)).pin ? ' · has a PIN' : ''}${played(id)}</span></button>`;
-    return `<section class="onb"><h2>Welcome</h2>${gErr()}<div class="grid2">${free.length ? `<section class="panel"><h3>Played before?</h3><p class="sub">Pick your old name to keep your games and stats. This can only be done once per name.</p><div class="sugs">${pick.map(b).join('')}</div>${more ? `<details style="margin-top:12px"><summary>Show everyone</summary><div class="sugs">${free.filter(x => !near.includes(x)).map(b).join('')}</div></details>` : ''}${free.some(([id]) => id.startsWith('p-') && prof(id.slice(2)).pin) ? '<label for="old-pin">PIN <span class="note">(only if that name has one)</span></label><input id="old-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">' : ''}</section>` : ''}
+    return `<section class="onb"><h2>You’re signed in with Google</h2><p class="sub">${net.email ? `As <b>${esc(net.email)}</b>. ` : ''}Last step: the name everyone sees at the table.</p>${gErr()}<div class="grid2">${free.length ? `<section class="panel"><h3>Played before?</h3><p class="sub">Pick your old name to keep your games and stats. This can only be done once per name.</p><div class="sugs">${pick.map(b).join('')}</div>${more ? `<details style="margin-top:12px"><summary>Show everyone</summary><div class="sugs">${free.filter(x => !near.includes(x)).map(b).join('')}</div></details>` : ''}${free.some(([id]) => id.startsWith('p-') && prof(id.slice(2)).pin) ? '<label for="old-pin">PIN <span class="note">(only if that name has one)</span></label><input id="old-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">' : ''}</section>` : ''}
     ${!isFriend() && oldLeft().length ? '<section class="panel"><h3>Played before?</h3><p class="sub">Pick any name for now. Once Evan switches you on in Admin, your old name and stats are waiting on the Tables page.</p></section>' : ''}
-    <section class="panel"><h3>${free.length ? 'New here?' : 'Your name'}</h3><form data-form="gname"><label for="c-name">Your name at the table</label><input id="c-name" maxlength="20" value="${esc(fn)}"><button class="primary wide" style="margin-top:14px" type="submit">Continue</button></form></section></div></section>`;
+    <section class="panel"><h3>${free.length ? 'New here?' : 'Your name'}</h3><form data-form="gname"><label for="c-name">Your name at the table</label><input id="c-name" maxlength="20" value="${esc(fn)}"><button class="primary wide" style="margin-top:14px" type="submit">Continue</button></form><button class="wide" style="margin-top:10px" data-act="switch">Use a different account</button></section></div></section>`;
   }
   return `<section class="onb"><h2>Who’s playing on this device?</h2><p class="sub">Choose how your scores are saved.</p>${gErr()}
   <div class="grid2"><section class="panel choice"><h3>Sign in with Google</h3><p class="sub">Your games and stats follow you to any phone, PC or tablet, and nobody else can play as you.</p><button class="primary wide" data-act="google" ${busy === 'google' ? 'disabled' : ''}>${busy === 'google' ? 'Waiting for Google…' : 'Continue with Google'}</button></section>
@@ -1329,9 +1329,12 @@ async function begin() {
   const how = {own: ownKey || (member && member.own), tv: tvUser};
   member = (inviteKey && await net.enter(inviteKey, how)) || await net.enter('open', how); if (!member) throw new Error('not let in');
   inviteKey = member.key;
+  const ownLink = !!ownKey;
   keep('key', member.key); if (member.own) { ownKey = ''; keep('own', ''); }
   uid = dev = net.uid; isOwner = !!member.own; start();
   await whoAmI();
+  // The owner's link says what it did, so nobody has to guess.
+  if (ownLink && ident) { msg = isOwner ? 'This Google account is the owner now. The Admin button is at the top, next to your name.' : 'To open Admin, tap Switch player at the top and sign in with Google.'; render(); }
 }
 async function whoAmI() {
   if (member.tv) return setIdent({kind: 'tv', name: 'TV'});
@@ -1339,6 +1342,8 @@ async function whoAmI() {
     const me = await net.get('people/' + uid); if (me) { people[uid] = me; return setIdent({kind: 'google', name: me.name}); }
     // First visit: offer the old names once they've loaded.
     [oldPlayers, links] = (await Promise.all([net.get('old'), net.get('links')])).map(x => x || {}); setProfiles(await net.get('profiles'));
+    // The preview shares its sign-in with the test version, so someone who has a name there keeps it.
+    if (env === 'next' && !oldFree().length) { const name = await net.testName(); if (name) return nameSubmit(name); }
     ident = null; gate = 'name'; return render();
   }
   let g = null; try { g = JSON.parse(saved('ident') || 'null'); } catch (e) {}
