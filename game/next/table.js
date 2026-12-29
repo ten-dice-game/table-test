@@ -150,7 +150,7 @@ window.DiceTable = (root, opts = {}) => {
     let lag = 0; const fresh = [...dice.values(), ...gdice].filter(e => e.segs && e.made);
     for (const e of fresh) {
       const d = Math.max(0, t - e.made); lag = Math.max(lag, d); e.made = 0; e.stopAt += d;
-      for (const g of e.segs) { g.t0 += d; g.t1 += d; if (g.snd && window.TDSound) TDSound.hit(g.snd, e.tone, (g.t1 - t) / 1000); }
+      for (const g of e.segs) { g.t0 += d; g.t1 += d; if (g.snd) { if (window.TDSound) TDSound.hit(g.snd, e.tone, (g.t1 - t) / 1000); if (window.TDBuzz) TDBuzz.hit(g.snd, g.t1); } }
     }
     busyUntil += lag;
     for (const e of [...dice.values(), ...gdice]) {
