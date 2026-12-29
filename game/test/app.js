@@ -1337,7 +1337,7 @@ const redraw = () => { const f = document.activeElement; if ((view === 'home' ||
 function merge() { const live = new Set(openGames.map(g => g.id)); games = openGames.concat(done.filter(g => !live.has(g.id))); redraw(); }
 function watchHub() {
   offOpen = net.watchOpen(l => {
-    openGames = l.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); gamesLoaded = true; merge();
+    openGames = l.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); gamesLoaded = true; merge(); if (!member.tv) alerts.tidy(net);
     // A table everyone walked away from ends by itself: 6 hours for a lobby, 12 for a game.
     if (!member.tv) l.filter(g => !recent(g, g.status === 'lobby' ? 6 : 12)).slice(0, 5).forEach(g => { if (tidied.has(g.id)) return; tidied.add(g.id); net.change(g.id, x => { x.status = 'abandoned'; x.endedEarly = true; x.cur = null; }).catch(() => {}); });
   }, () => { gamesLoaded = true; render(); });
@@ -1364,7 +1364,7 @@ window.__net = () => net; // used by the tests
   const slow = setTimeout(() => { if (!ready) { ready = true; gate = 'offline'; offline = 'Check your connection; this page keeps trying.'; render(); } }, 12000);
   try {
     net = await connect({emulator: local}); T.setClock(() => net.now()); await net.ready();
-    net.onOnline = up => { lineChanged(up); if (view === 'table') paintGame(); };
+    net.onClosed = alerts.closed; net.onOnline = up => { lineChanged(up); if (up && member) alerts.tidy(net); if (view === 'table') paintGame(); };
     if (net.uid) await begin(); else gate = inviteKey ? '' : 'invite';
     if (gate === 'offline') gate = '';
   } catch (e) { console.warn(e); gate = 'offline'; offline = 'The game server didn’t answer. Check your connection and try again.'; }
