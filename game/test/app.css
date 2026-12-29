@@ -523,3 +523,21 @@ body:has(.gscreen) .testbar#testing{display:none}
   .streak{flex:none;align-self:center;padding:0 8px;font-size:12px}
   .modal{padding:12px 16px}
 }
+
+/* ---------- live reactions (reactions.js) ---------- */
+#rxfloat{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:57}
+#rxfloat *{pointer-events:none}
+.rx{position:absolute;bottom:0;display:grid;justify-items:center;gap:2px;opacity:0;will-change:transform,opacity;-webkit-user-select:none;user-select:none}
+.rx span{font-size:34px;line-height:1.1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
+.rx small{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;line-height:1.3;color:#fff;background:rgba(8,12,14,.62);border-radius:99px;padding:1px 7px}
+#rxpick{position:fixed;z-index:56;display:grid;grid-template-columns:repeat(8,minmax(0,48px));max-width:calc(100vw - 16px);padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+#rxpick[hidden]{display:none}
+#rxpick button{width:100%;height:48px;min-height:0;padding:0;border:0;border-radius:12px;background:transparent;font-size:28px;line-height:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media(hover:hover){#rxpick button:hover{background:var(--surface2)}}
+.rxbtn{display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation}
+.rxbtn[aria-expanded=true]{background:var(--surface2);color:#fff}
+.lobbyhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+@media(max-width:700px){.rxbtn,.gt-right .rxbtn{min-width:36px;padding:0 8px}.rounds b{white-space:nowrap}}
+@media(max-width:480px){.gtop,.gt-left{gap:6px}.gt-right{gap:5px}.rounds b{font-size:15px}.gt-right .ghost,.gt-right .rxbtn,.gt-right .sndbtn{padding:4px 8px}}
+@media(min-width:1500px) and (min-height:800px){.rx span{font-size:52px}.rx small{font-size:16px;max-width:160px}}
+@media(max-width:374px){.rounds b{font-size:13.5px}}

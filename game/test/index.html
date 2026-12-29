@@ -42,7 +42,7 @@
 <script type="module">
 // Test label, and a nudge when a newer version is up. Phones keep pages open for days.
 const mine = document.documentElement.dataset.version, up = document.getElementById('update');
-document.getElementById('testing').hidden = !/\/test\/[^/]*$/.test(location.pathname);
+document.getElementById('testing').hidden = !/\/(test|next)\/[^/]*$/.test(location.pathname);
 document.getElementById('reload').addEventListener('click', () => location.reload());
 const check = async () => { try { const r = await fetch('version.json', {cache: 'no-store'}); if (r.ok && (await r.json()).version !== mine) up.hidden = false; } catch (e) {} };
 check(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });

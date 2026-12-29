@@ -13,3 +13,6 @@
 
 This is public. Never commit invite keys, players' names, saved games, or the group's own names, artwork and clips: those load from the database.
 Saved result codes (`pentagon`, `f93`, `twin`, `fill`, `bushed`) never change.
+
+## New features (branch `features` only)
+New features are built in `test/` on this branch, never on `main` before they're due for a release. `node preview.mjs <main checkout>/game/next` builds the preview that goes on its own link, with its own practice games.

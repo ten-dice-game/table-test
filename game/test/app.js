@@ -1,5 +1,6 @@
 import {connect, env} from './net.js?v=0.6';
 import * as alerts from './alerts.js?v=0.6';
+import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=0.6';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -189,6 +190,7 @@ function route() {
 }
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 function closeTable() {
+  rx.reset();
   tUnsubs.forEach(u => { try { u(); } catch (e) {} }); tUnsubs = [];
   if (tbl) { tbl.close(); tbl = null; } present = {}; awaySince = 0; ask = null; if (dlg.open) dlg.close(); // a pop-up about this table goes with it
   gid = null; G = null; seatDocs = []; rollDocs = []; rollsSeen = false; couchOpen = false; busy = ''; err = ''; menuOpen = false;
@@ -200,6 +202,7 @@ function openTable(id) {
   closeTable(); gid = id; moved = false;
   const rows = v => Object.values(v || {}).filter(Boolean);
   tbl = net.openTable(id, g => applyG(g), () => { err = 'Lost the connection to this table. Go back to Tables and open it again.'; render(); });
+  tUnsubs.push(net.watch('react/' + id, v => rx.got(v)));
   tUnsubs.push(net.watch('seats/' + id, v => { seatDocs = rows(v).map(s => ({...s, guest: s.kind === 'guest'})); render(); }));
   tUnsubs.push(net.watch('seen/' + id, v => { present = v || {}; checkHost(); render(); }));
   tUnsubs.push(net.watch('rolls/' + id, v => {
@@ -212,6 +215,13 @@ function openTable(id) {
     if (fresh) setTimeout(() => { afterRolls(); render(); }, ROLL_MS + 60); else afterRolls();
   }));
 }
+/* ---------- live reactions ---------- */
+const rx = reactions({
+  send: e => { if (gid && !TEST && net.online) net.react(gid, e); }, // with no signal they only show here; sending them later would make no sense
+  changed: () => { if (view === 'table' && G) render(); },
+  name: () => (ident && ident.name) || '', now: clock, mine: () => net && net.tab
+});
+const rxBtn = g => (ident && ident.kind !== 'tv' && (WATCHERS_CAN_SEND || TEST || seatedHere(g)) ? `<button class="ghost rxbtn" data-act="react" aria-expanded="${rx.isOpen()}" aria-label="Send a reaction">${RX_ICON}</button>` : '');
 /* ---------- who is here ---------- */
 const AWAY_MS = 15000;
 const isHere = u => !!present[u];
@@ -520,7 +530,7 @@ function lobbyView(g) {
   const orderReady = mode === 'choose' || !!st.winner, ok = n >= 3 && orderReady, nameOf = id => (ss.find(s => s.id === id) || {}).name || '?';
   const canSeat = s => host || s.ctl === dev;
   const N = NM(g), sk = skinOf(g);
-  let h = `<div class="grid2 skin-${sk}"><section class="panel lobby"><h2>Table ${esc(g.id.toUpperCase())}</h2><p class="sub">Hosted by ${esc(g.hostName || '?')}${host ? ' (you)' : ''}. The table is <b>open</b>: friends can join from their Tables list until the host launches the game.</p>
+  let h = `<div class="grid2 skin-${sk}"><section class="panel lobby"><div class="lobbyhead"><h2>Table ${esc(g.id.toUpperCase())}</h2>${rxBtn(g)}</div><p class="sub">Hosted by ${esc(g.hostName || '?')}${host ? ' (you)' : ''}. The table is <b>open</b>: friends can join from their Tables list until the host launches the game.</p>
   <div class="steps"><span class="${n >= 3 ? 'done' : 'on'}">1 · Players ${n}/3+</span><span class="${n >= 3 && !orderReady ? 'on' : orderReady && n >= 3 ? 'done' : ''}">2 · Who goes first</span><span class="${ok ? 'on' : ''}">3 · Launch</span></div>
   <section class="ver"><h3>Version</h3><div class="seg" role="group" aria-label="Which version this table plays"><button class="${sk === 'original' ? 'on' : ''}" data-act="skin" data-v="original" ${host ? '' : 'disabled'}>Original</button><button class="${sk === 'generic' ? 'on' : ''}" data-act="skin" data-v="generic" ${host ? '' : 'disabled'}>Generic</button></div><p class="note" style="margin-top:0">${sk === 'original' ? `${PACK ? `Your group’s names: ${[N.f93, N.fill, N.bushed].map(esc).join(', ')}… on the navy table.` : 'The navy table. The group’s own names appear once the owner adds them.'}` : 'Plain names: Five Stack, Leftovers, Jackpot… on the green felt table. Same rules either way.'}${host ? '' : ' The host picks the version.'}</p></section>
   <section><h3>1. Players</h3><p class="note" style="margin-top:0">In clockwise order around the table${host ? '. Use Up/Down to match where people actually sit' : ''}.</p><ul class="seats">`;
@@ -868,7 +878,7 @@ function topBar(g) {
   const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = Math.min(g.round, T.ROUNDS);
   const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${g.status === 'over' || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
   return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${g.status === 'over' ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
-  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
+  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
 }
 function strip(g) {
   const t = T.totals(g), st = T.standings(g), rank = {}, n = g.seats.length; st.forEach((x, k) => { rank[x.p] = k + 1; });
@@ -1079,6 +1089,7 @@ async function act(a, v) {
     }
     case 'move': { if ((dt && dt.busy()) || !G || !G.cur) return; if (!T.canAct(G, W())) return; const d = T.roll(1)[0]; return commit(at(g => T.canAct(g, W()) && T.move(g, +v, d))); }
     case 'pass': return commit(at(g => T.canPass(g, W()) && T.pass(g)));
+    case 'react': return rx.toggle();
     case 'side': sideOpen = !sideOpen; return paintGame();
     case 'menu': menuOpen = !menuOpen; return paintGame();
     case 'closetbl': {
