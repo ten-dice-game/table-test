@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.6';
-import * as alerts from './alerts.js?v=0.6';
+import {connect, env} from './net.js?v=0.7';
+import * as alerts from './alerts.js?v=0.7';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -58,6 +58,12 @@ function splash(title, sub = '', em = '', delay = 0, dice = null) {
   }, delay);
 }
 const fxDone = new Set();
+// Coming back after the page was hidden or the signal was lost: show where the game is now, without replaying what was missed.
+let quietUntil = 0, hides = 0, hidAt = 0, offAt = 0;
+const quiet = () => Date.now() < quietUntil;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hides++; hidAt = Date.now(); } else if (hidAt && Date.now() - hidAt > 4000) quietUntil = Date.now() + 4000; });
+function lineChanged(up) { const t = Date.now(); if (!up) offAt = offAt || t; else { if (quiet() || (offAt && t - offAt > 4000)) quietUntil = t + 2500; offAt = 0; } }
+function whenSeen(fn) { const h = hides; if (!document.hidden && !quiet()) whenIdle(() => { if (h === hides) fn(); }); }
 function whenIdle(fn, n = 0) { setTimeout(() => { if (n < 80 && dt && dt.busy()) whenIdle(fn, n + 1); else fn(); }, n ? 120 : 60); }
 // The −24 run: Original tables play the private pack's artwork, Generic tables a quieter gold sweep.
 function twinFx(g) {
@@ -99,9 +105,9 @@ function chalkFx() {
 function notice(prev, g) {
   if (!prev || prev.id !== g.id) return;
   const t = g.turns[g.turns.length - 1], k = g.id + ':' + g.turns.length;
-  if (g.turns.length > prev.turns.length && t && t.result === 'twin' && !fxDone.has(k)) { fxDone.add(k); whenIdle(() => twinFx(g)); }
-  if (g.turns.length > prev.turns.length && chalky(g, t) && !fxDone.has(k)) { fxDone.add(k); whenIdle(() => { chalkFx(); if (window.TDSound) TDSound.clip('chalk', .9); }); }
-  if (g.turns.length > prev.turns.length && t && t.result === 'bushed' && skinOf(g) === 'original' && !fxDone.has(k)) { fxDone.add(k); whenIdle(() => { if (window.TDSound) TDSound.clip('bush', 1); }); }
+  if (g.turns.length > prev.turns.length && t && t.result === 'twin' && !fxDone.has(k)) { fxDone.add(k); whenSeen(() => twinFx(g)); }
+  if (g.turns.length > prev.turns.length && chalky(g, t) && !fxDone.has(k)) { fxDone.add(k); whenSeen(() => { chalkFx(); if (window.TDSound) TDSound.clip('chalk', .9); }); }
+  if (g.turns.length > prev.turns.length && t && t.result === 'bushed' && skinOf(g) === 'original' && !fxDone.has(k)) { fxDone.add(k); whenSeen(() => { if (window.TDSound) TDSound.clip('bush', 1); }); }
   if ((g.undos || []).length > (prev.undos || []).length) splash('Undo', 'The host took back the last turn');
 }
 
@@ -207,7 +213,7 @@ function openTable(id) {
     rollDocs = rows(v).map(x => ({...x, d: [...x.d].map(Number), at: new Date(x.at).toISOString()}));
     // Someone else's roll: let it roll on this screen too instead of just appearing.
     let fresh = false;
-    if (!first) rollDocs.forEach(x => { if (!prev.has(`${x.key}-${x.r}-${x.id}`) && x.by !== net.tab) { fresh = true; (x.d || []).forEach((_, i) => tumbleFor(`rd-${x.key}-${x.r}-${x.id}-${i}`)); } });
+    if (!first && !quiet()) rollDocs.forEach(x => { if (!prev.has(`${x.key}-${x.r}-${x.id}`) && x.by !== net.tab) { fresh = true; (x.d || []).forEach((_, i) => tumbleFor(`rd-${x.key}-${x.r}-${x.id}-${i}`)); } });
     render();
     if (fresh) setTimeout(() => { afterRolls(); render(); }, ROLL_MS + 60); else afterRolls();
   }));
@@ -230,6 +236,7 @@ const seatedHere = g => g.seats.some(s => T.controls(s, W()));
 const nameOfDev = (g, u) => (g.seats.find(s => s.ctl === u && (s.uid === u || !s.guest)) || g.seats.find(s => s.ctl === u) || {}).name || '?';
 const hostAway = g => !T.isHost(g, W()) && !isHere(g.host) && awaySince && Date.now() - awaySince >= AWAY_MS;
 function applyG(d) {
+  if (quiet() && net.online) setTimeout(() => { quietUntil = 0; }, 50); // this is the catching up; anything after it is live again
   if (!d) { G = null; return render(); }
   if (writing || ops.length) return; // our own save is in flight; flush() picks up the newest version right after
   if (G && G.id === d.id && d.v === G.v) return;
@@ -363,6 +370,12 @@ dlg.addEventListener('click', ev => { const b = ev.target.closest('[data-ask]');
 const COUNTS = 'Nobody wins, but every turn played still counts in the odds and in each player’s stats.';
 const names = l => l.map(esc).join(l.length === 2 ? ' and ' : ', ');
 function askEnd(g) { askUser('End this game for everyone?', '', [['End the game', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame(), 'primary']], 'Keep playing'); }
+// Test version only: three sounds to compare on a real phone, and what the sound engine says about itself.
+function soundCheck() {
+  const S = window.TDSound; if (!S) return; if (!S.isOn()) S.setOn(true); const r = S.report(), top = parseInt(getComputedStyle(document.body).paddingTop) || 0;
+  askUser('Sound check', `Tap each one and listen.<br><span class="note">Version ${esc(document.documentElement.dataset.version)} · engine ${esc(r.engine)}${r.moving ? '' : ', stuck'} · clock ${r.clock.toFixed(1)} · mode ${esc(r.mode)} · Home Screen ${navigator.standalone ? 'yes' : 'no'} · top ${top} · ${innerWidth}×${innerHeight} of ${screen.width}×${screen.height}</span>`,
+    [['A: turn chime', '', () => { S.ding(); setTimeout(soundCheck, 1200); }, 'primary'], ['B: dice', '', () => { S.land(); setTimeout(soundCheck, 1200); }, 'primary'], ['C: the other way', '', () => { S.mediaDing().catch(() => {}); setTimeout(soundCheck, 1200); }, 'primary']], 'Done');
+}
 async function endGame() { if (await commit(g => T.endEarly(g, ident.name))) go('#tables'); }
 // Who takes over when the host goes: whoever sat down first, out of the people who have the table open now.
 function nextHost(g) {
@@ -703,7 +716,7 @@ function renderGame() {
     if (dt) { dt.destroy(); dt = null; }
     app.__key = ''; app.__h = '';
     app.innerHTML = `<div class="gscreen skin-${skinOf(g)}" data-gid="${esc(g.id)}"><div id="g-top" class="gtop"></div><div id="g-err"></div><div class="gbody"><div class="gmain"><div id="g-strip" class="strip"></div><div class="tablewrap"><div id="felt"></div><div id="g-pill" class="pill"></div><div id="g-robar" class="robar" role="status"></div><div id="g-modal" class="mlayer"></div></div></div><aside id="g-side" class="gside" aria-label="Scoreboard and game log"></aside></div><div id="g-test"></div></div>`;
-    dt = DiceTable($('felt'), {onPick: f => act('move', String(f)), onIdle: () => paintGame(), canDrag: () => TEST, onDrop: (from, to) => { FORCE.length = 0; FORCE.push(to); act('move', String(from)); FORCE.length = 0; }});
+    dt = DiceTable($('felt'), {onPick: f => act('move', String(f)), onIdle: () => paintGame(), instant: quiet, canDrag: () => TEST, onDrop: (from, to) => { FORCE.length = 0; FORCE.push(to); act('move', String(from)); FORCE.length = 0; }});
   }
   dt.show(tableState(g));
   paintGame();
@@ -718,7 +731,7 @@ function cues(g, m) {
   const seat = g.seats[g.turnIdx];
   if (g.status === 'playing' && seat && T.controls(seat, W()) && m && m.includes('modal next') && !g.cur) {
     const k = g.id + ':' + g.turns.length + ':' + (g.undos || []).length;
-    if (!dinged.has(k)) { dinged.add(k); S.ding(); }
+    if (!dinged.has(k)) { dinged.add(k); S.ding(() => !!G && G.id + ':' + G.turns.length + ':' + (G.undos || []).length === k && !G.cur); }
   }
   const c = contest(g);
   S.heart(!!c, c && c.last ? 76 : 62);
@@ -994,7 +1007,7 @@ function copy(text, what) { try { navigator.clipboard.writeText(text).then(() =>
 
 /* ---------- actions ---------- */
 async function act(a, v) {
-  if (['roll10', 'move', 'gamble', 'roll-all', 'reroll'].includes(a)) rumbleSoon();
+  if (['roll10', 'move', 'gamble', 'roll-all', 'reroll'].includes(a)) { quietUntil = 0; rumbleSoon(); }
   if (!['menu', 'undo', 'close'].includes(a)) menuOpen = false;
   if (a !== 'gpick' && a !== 'gnew') msg = '';
   switch (a) {
@@ -1062,6 +1075,7 @@ async function act(a, v) {
     case 'tjump': if (busy || (dt && dt.busy())) return; G = testJump(v); testOpen = false; dinged.clear(); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render();
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
     case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();
+    case 'soundcheck': return soundCheck();
     case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return paintGame();
     case 'ro-ok': return commit(g => T.ackRolloff(g, dev, tableDevs(g)));
     case 'ro-force': return commit(g => !!g.roShow && clock() - (Date.parse(g.roShow.at) || 0) >= T.PASS_ANYONE_MS && T.ackRolloff(g));
@@ -1295,7 +1309,7 @@ window.__net = () => net; // used by the tests
   const slow = setTimeout(() => { if (!ready) { ready = true; gate = 'offline'; offline = 'Check your connection; this page keeps trying.'; render(); } }, 12000);
   try {
     net = await connect({emulator: local}); T.setClock(() => net.now()); await net.ready();
-    net.onOnline = () => { if (view === 'table') paintGame(); };
+    net.onOnline = up => { lineChanged(up); if (view === 'table') paintGame(); };
     if (net.uid) await begin(); else gate = inviteKey ? '' : 'invite';
     if (gate === 'offline') gate = '';
   } catch (e) { console.warn(e); gate = 'offline'; offline = 'The game server didn’t answer. Check your connection and try again.'; }

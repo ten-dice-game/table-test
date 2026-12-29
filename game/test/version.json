@@ -1,11 +1,21 @@
 {
-  "version": "0.6",
+  "version": "0.7",
   "changes": [
+    {
+      "version": "0.7",
+      "notes": [
+        "The “your turn” chime no longer plays late, after you’ve already rolled.",
+        "On another tab, your chime now comes on time. Coming back shows the game as it is, without replaying old rolls and sounds.",
+        "iPhone sound restarts by itself on your first tap after another app, a call or the lock screen.",
+        "Another try at the blurred top row in the iPhone app, and less empty space at the bottom.",
+        "The test version has a Sound check button on the Tables page."
+      ]
+    },
     {
       "version": "0.6",
       "notes": [
         "When the host leaves, the next host is always whoever sat down first, even if phones’ clocks differ a little.",
-        "Extra safeguard: a player who drops off and comes back shouldn’t be shown as away when the old connection closes.",
+        "A player who drops off and comes back is no longer at risk of being shown as away when the old connection closes.",
         "Very short guest names like “Cy” no longer get asked if they are someone completely different."
       ]
     },
