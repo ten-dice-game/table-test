@@ -1,6 +1,6 @@
-import {connect, env} from './net.js?v=1.1.4';
-import * as alerts from './alerts.js?v=1.1.4';
-import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.4';
+import {connect, env} from './net.js?v=1.1.5';
+import * as alerts from './alerts.js?v=1.1.5';
+import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.5';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -418,7 +418,9 @@ const names = l => l.map(esc).join(l.length === 2 ? ' and ' : ', ');
 function askEnd(g) { askUser('End this game for everyone?', '', [['End the game', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame(), 'primary']], 'Keep playing'); }
 // Test version only: three sounds to compare on a real phone, and what the sound engine says about itself.
 function soundCheck() {
-  const S = window.TDSound; if (!S) return; if (!S.isOn()) S.setOn(true); const r = S.report(), top = parseInt(getComputedStyle(document.body).paddingTop) || 0;
+  const S = window.TDSound; if (!S) return;
+  if (!S.isOn()) return askUser('Sound check', 'Sound is off, so there is nothing to hear.', [['Turn sound on', '', () => { act('sound'); setTimeout(soundCheck, 1200); }, 'primary']], 'Leave it off');
+  const r = S.report(), top = parseInt(getComputedStyle(document.body).paddingTop) || 0;
   askUser('Sound check', `Tap each one and listen.<br><span class="note">Version ${esc(document.documentElement.dataset.version)} · engine ${esc(r.engine)}${r.moving ? '' : ', stuck'} · clock ${r.clock.toFixed(1)} · delay ${r.delay} ms · engines ${r.builds} · mode ${esc(r.mode)} · Home Screen ${navigator.standalone ? 'yes' : 'no'} · top ${top} · ${innerWidth}×${innerHeight} of ${screen.width}×${screen.height}</span>`,
     [['A: turn chime', '', () => { S.ding(); setTimeout(soundCheck, 1200); }, 'primary'], ['B: dice', '', () => { S.land(); setTimeout(soundCheck, 1200); }, 'primary'], ['C: the other way', '', () => { S.mediaDing().catch(() => {}); setTimeout(soundCheck, 1200); }, 'primary']], 'Done');
 }
@@ -925,11 +927,15 @@ function paintGame() {
 const SPK = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
 const SPK_ON = SPK + '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const SPK_OFF = SPK + '<path d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const sndOn = () => !!(window.TDSound && TDSound.isOn()), sndLabel = () => (sndOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on');
+// The page header has a speaker button too, for everywhere outside a game. Both show the same setting.
+function paintSound() { const b = $('snd'); b.innerHTML = sndOn() ? SPK_ON : SPK_OFF; b.setAttribute('aria-pressed', sndOn()); b.setAttribute('aria-label', sndLabel()); b.title = sndOn() ? 'Mute' : 'Turn sound on'; if ($('g-top') && G) paintGame(); }
+addEventListener('td-sound', paintSound); paintSound();
 function topBar(g) {
   const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = Math.min(g.round, T.ROUNDS);
   const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${g.status === 'over' || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
   return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${g.status === 'over' ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
-  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
+  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${sndOn()}" aria-label="${sndLabel()}">${sndOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
 }
 function strip(g) {
   const t = T.totals(g), st = T.standings(g), rank = {}, n = g.seats.length; st.forEach((x, k) => { rank[x.p] = k + 1; });
@@ -1124,7 +1130,7 @@ async function act(a, v) {
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
     case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();
     case 'soundcheck': return soundCheck();
-    case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return paintGame();
+    case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return;
     case 'ro-ok': return commit(g => T.ackRolloff(g, dev, tableDevs(g)));
     case 'ro-force': return commit(g => !!g.roShow && clock() - (Date.parse(g.roShow.at) || 0) >= T.PASS_ANYONE_MS && T.ackRolloff(g));
     case 'ro-start': return commit(g => { if (g.status !== 'rolloff' || g.ro) return false; g.ro = {key: 'ro' + rid(8), round: g.round}; });
@@ -1216,13 +1222,14 @@ function accept() {
 function back() { if (menuOpen) { menuOpen = false; return paintGame(); } if (sideOpen) return act('side'); kbMode(false); }
 const KEYS = {w: -1, arrowup: -1, arrowleft: -1, s: 1, arrowdown: 1, arrowright: 1};
 document.addEventListener('keydown', ev => {
-  if (!onGame() || ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest('input,textarea,select,[contenteditable]')) return;
   const k = ev.key.toLowerCase();
+  if (k === 'm' && !dlg.open) { ev.preventDefault(); if (!ev.repeat) act('sound'); return; }
+  if (!onGame()) return;
   if (k in KEYS) { ev.preventDefault(); return moveSel(KEYS[k]); }
   if (k === ' ' || k === 'enter' || k === 'a') { ev.preventDefault(); if (!ev.repeat) { kbMode(true); accept(); } return; }
   if (k === 'escape' || k === 'b') { ev.preventDefault(); return back(); }
   if (k === 'tab' || k === 'y') { ev.preventDefault(); if (!ev.repeat) act('side'); return; }
-  if (k === 'm') { ev.preventDefault(); if (!ev.repeat) act('sound'); }
 });
 document.addEventListener('pointerdown', () => { if (document.body.classList.contains('kbmode')) kbMode(false); }, true);
 // Stop the browser also "clicking" whatever button happens to have focus when Space/Enter come back up.
