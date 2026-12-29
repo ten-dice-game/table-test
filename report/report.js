@@ -60,7 +60,7 @@ function draw() {
   }));
 }
 async function load() {
-  try { reports = (await call()).reports; store.set('key', key); draw(); }
+  try { reports = (await call()).reports.filter(r => r.id && r.title); store.set('key', key); draw(); }
   catch (e) {
     if (e instanceof Known && e.message === WHY.key) { $('page').hidden = true; return say($('stop'), WHY.key); }
     if (!reports) {
