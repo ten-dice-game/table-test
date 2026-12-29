@@ -12,7 +12,7 @@ window.TDSound = (() => {
   function session() { try { const a = navigator.audioSession, want = on ? 'playback' : 'ambient'; if (a && a.type !== want) a.type = want; } catch (e) {} }
   session();
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-  let away = false, dead = false, made = 0; // away: the page was hidden since the engine was built. dead: the engine isn't really playing.
+  let away = false, dead = false, frozen = false, made = 0, builds = 0; // away: the page was hidden since the engine was built. dead: the engine isn't really playing.
   function drop() { const c = ctx; ctx = null; heartOn = false; clearInterval(timer); timer = null; if (c) { c.onstatechange = null; try { c.close().catch(() => {}); } catch (e) {} } }
   function wav(n, f) { // a tiny sound file, made here
     const b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer), str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
@@ -34,20 +34,35 @@ window.TDSound = (() => {
       setTimeout(() => { c.checking = false; if (c === ctx && document.visibilityState === 'visible') dead = c.state !== 'running' || c.currentTime === at; }, 700);
     }
   }
+  // While a sound engine is open, an iPhone treats the game like a music app: it shows up in the phone's audio controls, and pausing
+  // it there, or switching silent mode, can stop the engine for a moment or leave it running late. The clocks tell: if the engine's
+  // clock falls behind the page's, the next tap builds a new engine.
+  let last = null;
+  function watch(c) { if (ios) { let ran = false; c.onstatechange = () => { if (c !== ctx) return; if (c.state !== 'running') { if (ran) dead = true; } else ran = true; }; } }
+  if (ios) {
+    setInterval(() => {
+      if (!ctx || document.visibilityState !== 'visible' || performance.now() - made < 1500) { last = null; frozen = false; return; }
+      const n = {c: ctx, t: performance.now(), at: ctx.currentTime}, l = last; last = n; if (!l || l.c !== ctx) return;
+      const lost = (n.t - l.t) / 1000 - (n.at - l.at); frozen = n.at === l.at; if (lost > 0.25) dead = true;
+    }, 500);
+    // The phone's own pause and play buttons don't mute the game; the speaker button does. They only ask for a fresh engine.
+    for (const a of ['play', 'pause', 'stop']) try { navigator.mediaSession.setActionHandler(a, () => { dead = true; }); } catch (e) {}
+  }
   function ensure() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); made = performance.now(); away = dead = false; master = ctx.createGain(); master.gain.value = on ? 1 : 0; master.connect(ctx.destination);
+      ctx = new AC(); made = performance.now(); away = dead = frozen = false; last = null; builds++; watch(ctx); master = ctx.createGain(); master.gain.value = on ? 1 : 0; master.connect(ctx.destination);
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {}); // 'suspended', or 'interrupted' on iPhones
     return ctx;
   }
   ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, wake, {passive: true, capture: true}));
-  const back = () => { if (document.visibilityState !== 'visible') { away = true; return; } if (ctx) ensure(); };
+  // Stopping when the page is hidden keeps an iPhone from listing the game in the lock screen's audio controls.
+  const back = () => { if (document.visibilityState !== 'visible') { away = true; if (ios && ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); return; } if (ctx) ensure(); };
   document.addEventListener('visibilitychange', back); addEventListener('pageshow', back);
   // A sound that can't play now is only worth playing if the engine wakes within a moment. Later it would be out of place.
   function soon(ms, fn) { const t = performance.now(), c = ctx; c.resume().then(() => { const gone = performance.now() - t; if (gone < ms && c === ctx && c.state === 'running') fn(gone); }, () => {}); }
-  const ready = () => ctx && ctx.state === 'running' && on;
+  const ready = () => ctx && ctx.state === 'running' && !frozen && on; // a stopped clock saves sounds up and plays them all at once later
 
   // One die touching down on a padded felt mat: a soft, cushioned "puff-thump".
   // No sharp click and no ring: the attack is rounded off over a few milliseconds, the highs are filtered away,
@@ -73,6 +88,7 @@ window.TDSound = (() => {
   const late = () => Math.min(0.35, Math.max(0, ctx.outputLatency || 0));
   function hit(strength = 1, tone = 0.5, at = 0) {
     if (!on || !ctx || strength <= 0 || document.hidden) return; // nobody is watching the dice
+    if (frozen) return;
     if (ctx.state !== 'running') { // waking up: play the ones that are still to come
       soon(3000, gone => { const left = at - gone / 1000; if (left >= 0) hit(strength, tone, left); }); return;
     }
@@ -149,7 +165,7 @@ window.TDSound = (() => {
     if (!on && heartOn) heart(false);
   }
   // For the "Sound check" on the test version: what the engine says about itself, and the same chime played as media.
-  function report() { return {engine: ctx ? ctx.state : 'not started', clock: ctx ? ctx.currentTime : 0, moving: !dead, mode: navigator.audioSession ? navigator.audioSession.type : 'not offered', on}; }
+  function report() { return {engine: ctx ? ctx.state : 'not started', clock: ctx ? ctx.currentTime : 0, moving: !dead, delay: ctx ? Math.round((ctx.outputLatency || ctx.baseLatency || 0) * 1000) : 0, builds, mode: navigator.audioSession ? navigator.audioSession.type : 'not offered', on}; }
   function mediaDing() { return new Audio(wav(17640, t => (0.25 * Math.sin(2 * Math.PI * 660 * t) + 0.2 * Math.sin(2 * Math.PI * 990 * t)) * Math.exp(-4 * t))).play(); }
   return {report, mediaDing, hit, land, clack, ding, heart, load, clip, setOn, isOn: () => on, heartOn: () => heartOn};
 })();

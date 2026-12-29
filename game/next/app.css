@@ -556,3 +556,8 @@ button.onp{background:var(--surface);cursor:pointer}
 .av i{position:absolute;right:-2px;bottom:-2px;width:15px;height:15px;border-radius:50%;border:3px solid var(--bg);background:var(--good)}
 .av i.busy{background:var(--accent)}.av i.away{background:#6b7482}
 .around{margin-top:14px}.around .onrow{margin-top:4px}
+
+/* Version number: next to the name on the pages, and in the table's top corner during a game. */
+.ver{font:500 12px/1 Inter,system-ui,sans-serif;color:var(--mute);letter-spacing:.02em}
+.tablewrap .ver{position:absolute;right:22px;top:19px;font-size:10.5px;color:rgba(255,255,255,.5);pointer-events:none;z-index:1}
+@media(max-width:700px),(max-height:500px) and (pointer:coarse){.tablewrap .ver{right:16px;top:13px}}
