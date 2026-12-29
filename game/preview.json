@@ -1,6 +1,12 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.2",
   "changes": [
+    {
+      "version": "1.1.2",
+      "notes": [
+        "Phones that allow it vibrate very lightly as your own dice land, a little more for hard landings than soft ones. Turn it off in the menu. iPhones may not allow it."
+      ]
+    },
     {
       "version": "1.1.1",
       "notes": [
