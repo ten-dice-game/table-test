@@ -1,6 +1,13 @@
 {
-  "version": "0.10",
+  "version": "0.11",
   "changes": [
+    {
+      "version": "0.11",
+      "notes": [
+        "No invite link needed any more: open the address, sign in with Google or pick a guest name, and you’re at the tables. Old invite links still work.",
+        "A TV stays a TV when its page is reloaded."
+      ]
+    },
     {
       "version": "0.10",
       "notes": [

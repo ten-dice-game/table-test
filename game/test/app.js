@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.10';
-import * as alerts from './alerts.js?v=0.10';
+import {connect, env} from './net.js?v=0.11';
+import * as alerts from './alerts.js?v=0.11';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -11,7 +11,9 @@ const PIPS = {1: [[20, 20]], 2: [[12, 12], [28, 28]], 3: [[12, 12], [20, 20], [2
 // The group's own names, artwork and clips for Original tables. Private, so they come from the database, never from this public code.
 let PACK = null;
 const ABBR = new Proxy({}, {get: (_, k) => (PACK && PACK.abbr[k]) || T.SKINS.generic[k]});
+const PLAIN = {...T.SKINS.original};
 function usePack(p) { if (!p || !p.names || !p.abbr) return; PACK = p; T.setNames(p.names); }
+function dropPack() { if (!PACK) return; PACK = null; T.setNames(PLAIN); }
 const SIM = {fill: 40, pentagon: 27, f93: 32.4, twin: .4, bushed: .3};
 const NM = g => T.names(g || G);
 const FORCE = [];
@@ -24,7 +26,7 @@ const CHALK = () => (PACK && PACK.top) || '', chalky = (g, t) => !!CHALK() && !!
 const tname = (g, t) => (chalky(g, t) ? PACK.topAbbr : abbr(g, t.result));
 const PERM = 'That couldn’t be saved. Someone else may have moved first, or it isn’t yours to change. What you see now is the latest.';
 
-let net = null, uid = null, dev = null, canAdmin = false, isOwner = false, adminIds = [], ready = false, offline = '', gate = '', tvUser = false;
+let net = null, uid = null, dev = null, canAdmin = false, isOwner = false, adminIds = [], friends = {}, ready = false, offline = '', gate = '', tvUser = false;
 let ident = null, member = null, people = {}, oldPlayers = {}, links = {}, present = {}, tbl = null, awaySince = 0, ask = null, inviteKey = '';
 let profiles = [], openGames = [], done = [], games = [], gamesLoaded = false;
 let gid = null, G = null, seatDocs = [], rollDocs = [], tUnsubs = [], pendAll = {}, pendR = 0, rollsSeen = false;
@@ -182,7 +184,9 @@ async function takeOld(id) {
   catch (e) { err = `${name} was already taken by another sign-in. If that’s wrong, ask Evan to undo it in Admin.`; render(); }
 }
 const oldName = id => (id.startsWith('p-') ? (prof(id.slice(2)) || {}).name : (oldPlayers[id] || {}).name) || '?';
-const oldFree = () => Object.keys(oldPlayers).filter(id => id.startsWith('u-')).concat(profiles.map(p => 'p-' + p.pid)).filter(id => !links[id]);
+// Old names nobody has picked yet. Only people switched on in Admin may pick one, so a stranger can't become somebody.
+const oldFree = () => (isFriend() ? oldLeft() : []);
+const oldLeft = () => Object.keys(oldPlayers).filter(id => id.startsWith('u-')).concat(profiles.map(p => 'p-' + p.pid)).filter(id => !links[id]);
 
 /* ---------- routing + data ---------- */
 function route() {
@@ -285,7 +289,7 @@ async function writeSeat(s) {
   const doc = {id: s.id, name: s.name, kind: s.kind, uid: s.uid || null, pid: s.pid || null, ctl: s.ctl, at: s.at || net.stamp}; // the database's clock, so who sat down first doesn't depend on each phone's
   try { await net.set(`seats/${gid}/${s.id}`, doc); } catch (e) { err = PERM; } render();
 }
-async function removeSeat(id) { try { await net.set(`seats/${gid}/${id}`, null); } catch (e) { err = PERM; } render(); }
+async function removeSeat(id) { if (G && G.origBy && id === 'u-' + G.origBy) await toPlain(); try { await net.set(`seats/${gid}/${id}`, null); } catch (e) { err = PERM; } render(); }
 const lobbySeats = () => { const order = (G && G.order) || []; return seatDocs.slice().sort((a, b) => { const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || (a.at - b.at); }); };
 const keyedRolls = key => rollDocs.filter(r => r.key === key);
 const openKey = () => 'o' + ((G && G.openEpoch) || 1);
@@ -392,7 +396,7 @@ function askLeaveLobby() {
   const g = G, host = T.isHost(g, W()), mine = seatDocs.filter(s => s.ctl === uid), next = host ? nextHost(g) : null, to = next ? ` ${esc(next.name)} becomes the host and can launch the game.` : '';
   if (!host && !mine.length) return go('#tables');
   const pass = async () => { if (next && T.isHost(G, W())) await handOver(next, `${ident.name} left`); };
-  const leave = async () => { await pass(); for (const s of mine) await net.set(`seats/${g.id}/${s.id}`, null).catch(() => {}); go('#tables'); };
+  const leave = async () => { if (G.origBy === uid) await toPlain(); await pass(); for (const s of mine) await net.set(`seats/${g.id}/${s.id}`, null).catch(() => {}); go('#tables'); };
   const others = seatDocs.some(s => s.ctl !== uid);
   askUser('Leave this table?', '', [
     ...(host && !others ? [['Close the table', 'Nobody else has joined yet. It disappears from everyone’s list.', async () => { if (await commit(x => { if (x.status !== 'lobby') return false; x.status = 'abandoned'; x.endedEarly = true; })) go('#tables'); }, 'primary']]
@@ -414,7 +418,7 @@ function askLeave() {
     ...(host ? [['End the game for everyone', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame()]] : [])], 'Stay');
 }
 function render() {
-  renderWho();
+  tablePack(); renderWho();
   if (window.TDSound && !(gid && G && G.status !== 'lobby' && view !== 'admin')) TDSound.heart(false);
   document.body.classList.toggle('skin-generic', !!(gid && G && view !== 'admin' && skinOf(G) === 'generic'));
   document.body.classList.toggle('skin-original', !!(gid && G && view !== 'admin' && skinOf(G) === 'original'));
@@ -437,11 +441,11 @@ function render() {
 const gErr = () => (err ? `<p class="err" role="alert">${esc(err)}</p>` : '');
 function gateView(k) {
   if (k === 'offline') return `<section class="panel onb"><h2>Can’t reach the game</h2><p class="sub">${esc(offline)}</p><button class="primary" data-act="reload">Try again</button></section>`;
-  if (k === 'invite') return `<section class="onb"><h2>You need the invite</h2><p class="sub">This table is for friends. Open the invite link one of them sent you, or paste it here.</p>${gErr()}<div class="grid2"><section class="panel"><form data-form="invite"><label for="inv">Invite link</label><input id="inv" autocomplete="off" placeholder="https://…"><button class="primary wide" style="margin-top:14px" type="submit">Continue</button></form></section>${tvPanel()}</div></section>`;
   if (k === 'name') { // signed in with Google for the first time
     const fn = net.firstName, free = oldFree().map(id => [id, oldName(id)]), near = free.filter(([, n]) => fn && close(fn, n)), pick = (near.length ? near : free).sort((a, b) => a[1].localeCompare(b[1])), more = near.length && free.length > near.length;
     const b = ([id, n]) => `<button data-act="oldpick" data-v="${esc(id)}">That’s me: <b>${esc(n)}</b> <span class="note">${id.startsWith('u-') ? 'Claude sign-in' : 'guest'}${id.startsWith('p-') && prof(id.slice(2)).pin ? ' · has a PIN' : ''}${played(id)}</span></button>`;
     return `<section class="onb"><h2>Welcome</h2>${gErr()}<div class="grid2">${free.length ? `<section class="panel"><h3>Played before?</h3><p class="sub">Pick your old name to keep your games and stats. This can only be done once per name.</p><div class="sugs">${pick.map(b).join('')}</div>${more ? `<details style="margin-top:12px"><summary>Show everyone</summary><div class="sugs">${free.filter(x => !near.includes(x)).map(b).join('')}</div></details>` : ''}${free.some(([id]) => id.startsWith('p-') && prof(id.slice(2)).pin) ? '<label for="old-pin">PIN <span class="note">(only if that name has one)</span></label><input id="old-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">' : ''}</section>` : ''}
+    ${!isFriend() && oldLeft().length ? '<section class="panel"><h3>Played before?</h3><p class="sub">Pick any name for now. Once Evan switches you on in Admin, your old name and stats are waiting on the Tables page.</p></section>' : ''}
     <section class="panel"><h3>${free.length ? 'New here?' : 'Your name'}</h3><form data-form="gname"><label for="c-name">Your name at the table</label><input id="c-name" maxlength="20" value="${esc(fn)}"><button class="primary wide" style="margin-top:14px" type="submit">Continue</button></form></section></div></section>`;
   }
   return `<section class="onb"><h2>Who’s playing on this device?</h2><p class="sub">Choose how your scores are saved.</p>${gErr()}
@@ -472,7 +476,7 @@ function alertRow() {
 }
 async function switchAlerts() {
   const s = alerts.state(net); if (busy) return;
-  if (s === 'home') return askUser('Add the game to your Home Screen first', 'iPhones only allow notifications from games on the Home Screen.<ol class="steps"><li>Tap <b>Copy the invite</b> below.</li><li>In Safari, tap the Share button, then <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open 10 Dice from the new icon. If it asks for the invite, paste it.</li><li>Sign in, then tap <b>Turn on</b> here again.</li></ol>', [['Copy the invite', '', () => copy(`${location.origin}${location.pathname}#k=${member.key}`, 'Invite link'), 'primary']], 'Close');
+  if (s === 'home') return askUser('Add the game to your Home Screen first', 'iPhones only allow notifications from games on the Home Screen.<ol class="steps"><li>Tap <b>Copy your link</b> below.</li><li>In Safari, tap the Share button, then <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open 10 Dice from the new icon. If it asks for a link, paste it.</li><li>Sign in, then tap <b>Turn on</b> here again.</li></ol>', [['Copy your link', '', () => copy(`${location.origin}${location.pathname}${member.key === 'open' ? '' : '#k=' + member.key}`, 'Your link'), 'primary']], 'Close');
   if (s === 'blocked') return askUser('Notifications are blocked', 'This device is set to block notifications from the game. Allow them for this page in your browser’s or phone’s settings, then come back and turn alerts on.', [], 'Close');
   busy = 'alerts'; err = ''; render();
   try { if (s === 'on') { await alerts.turnOff(net); msg = 'Table alerts are off on this device.'; } else if (await alerts.turnOn(net)) msg = 'Table alerts are on for this device.'; }
@@ -537,7 +541,7 @@ function lobbyView(g) {
   const N = NM(g), sk = skinOf(g);
   let h = `<div class="grid2 skin-${sk}"><section class="panel lobby"><h2>Table ${esc(g.id.toUpperCase())}</h2><p class="sub">Hosted by ${esc(g.hostName || '?')}${host ? ' (you)' : ''}. The table is <b>open</b>: friends can join from their Tables list until the host launches the game.</p>
   <div class="steps"><span class="${n >= 3 ? 'done' : 'on'}">1 · Players ${n}/3+</span><span class="${n >= 3 && !orderReady ? 'on' : orderReady && n >= 3 ? 'done' : ''}">2 · Who goes first</span><span class="${ok ? 'on' : ''}">3 · Launch</span></div>
-  <section class="ver"><h3>Version</h3><div class="seg" role="group" aria-label="Which version this table plays"><button class="${sk === 'original' ? 'on' : ''}" data-act="skin" data-v="original" ${host ? '' : 'disabled'}>Original</button><button class="${sk === 'generic' ? 'on' : ''}" data-act="skin" data-v="generic" ${host ? '' : 'disabled'}>Generic</button></div><p class="note" style="margin-top:0">${sk === 'original' ? `${PACK ? `Your group’s names: ${[N.f93, N.fill, N.bushed].map(esc).join(', ')}… on the navy table.` : 'The navy table. The group’s own names appear once the owner adds them.'}` : 'Plain names: Five Stack, Leftovers, Jackpot… on the green felt table. Same rules either way.'}${host ? '' : ' The host picks the version.'}</p></section>
+  <section class="ver"><h3>Version</h3><div class="seg" role="group" aria-label="Which version this table plays"><button class="${sk === 'original' ? 'on' : ''}" data-act="skin" data-v="original" ${canOriginal() ? '' : 'disabled'}>Original</button><button class="${sk === 'generic' ? 'on' : ''}" data-act="skin" data-v="generic" ${host || canOriginal() ? '' : 'disabled'}>Generic</button></div><p class="note" style="margin-top:0">${sk === 'original' ? `${PACK ? `Your group’s names: ${[N.f93, N.fill, N.bushed].map(esc).join(', ')}… on the navy table.` : 'The navy table. The group’s own names appear once the owner adds them.'}` : 'Plain names: Five Stack, Leftovers, Jackpot… on the green felt table. Same rules either way.'}${canOriginal() || sk === 'original' ? '' : isFriend() ? ' Join the table to switch it to Original.' : ' Original can be switched on by a player at the table who has it.'}</p></section>
   <section><h3>1. Players</h3><p class="note" style="margin-top:0">In clockwise order around the table${host ? '. Use Up/Down to match where people actually sit' : ''}.</p><ul class="seats">`;
   h += ss.map((s, i) => `<li><span><span class="nm">${i + 1}. ${esc(s.name)}${s.id === myId() ? ' (you)' : ''}</span><small>${s.kind === 'guest' || s.guest ? 'Guest' : 'Google account'}${s.ctl === dev ? ' · plays on this device' : ''}${s.id === (ss.find(x => x.ctl === g.hostDev) || {}).id ? ' · host' : ''}</small></span><span class="row">${host ? `<button class="small" data-act="up" data-v="${i}" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.name)} up">Up</button><button class="small" data-act="down" data-v="${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.name)} down">Down</button>` : ''}${canSeat(s) && s.id !== myId() ? `<button class="small" data-act="unseat" data-v="${esc(s.id)}">Remove</button>` : ''}</span></li>`).join('') || '<li><span class="empty">Nobody seated yet.</span></li>';
   h += `</ul><div class="row">${meIn ? '<button data-act="leave">Leave the table</button>' : ident.kind === 'tv' ? '' : `<button class="primary" data-act="join">Join as ${esc(ident.name)}</button>`}${meIn || host ? `<button data-act="couch">${couchOpen ? 'Cancel' : 'Add a couch player'}</button>` : ''}</div>`;
@@ -649,7 +653,7 @@ function scoreboardView(g) {
 }
 function logView(g) {
   const items = (g.log || []).slice().reverse();
-  return `<ol class="log">${items.length ? items.map(e => `<li class="k-${esc(e.k)}"><i>R${e.round}</i><span>${esc(e.text)}</span></li>`).join('') : `<li><i></i><span>${esc(g.note || 'Nothing yet.')}</span></li>`}</ol>`;
+  return `<ol class="log">${items.length ? items.map(e => `<li class="k-${esc(e.k)}"><i>R${e.round}</i><span>${esc(T.told(e.text, g))}</span></li>`).join('') : `<li><i></i><span>${esc(T.told(g.note, g) || 'Nothing yet.')}</span></li>`}</ol>`;
 }
 
 /* ---------- game screen: a fixed table in the middle, everything else on the edges ---------- */
@@ -969,11 +973,17 @@ function adminAccess() {
   return `<section class="panel adminacc"><h3>Who can see Admin</h3><p class="sub" style="margin:0 0 10px">You always can, as the page owner. Everyone else just plays: tick the people helping design the game. Only players signed in with Google can be added (guests can’t).</p>
     <div class="acclist">${rows.map(r => `<label class="accrow"><input type="checkbox" data-act="admintoggle" data-v="${esc(r.id)}" ${r.on ? 'checked' : ''}><span>${esc(r.name)}</span>${r.on ? '<span class="tag live">Admin</span>' : ''}</label>`).join('') || '<p class="note">Players signed in with Google show up here after they’ve signed in once.</p>'}</div></section>`;
 }
+// Who may switch a table to Original, and pick up an old player's name.
+function friendList() {
+  const fixed = id => id === uid || adminIds.includes(id), rows = Object.keys(people).map(id => ({id, name: people[id].name || '?', on: fixed(id) || friends[id] === true, fixed: fixed(id)})).sort((a, b) => (b.on - a.on) || a.name.localeCompare(b.name));
+  return `<section class="panel adminacc"><h3>Who can use Original</h3><p class="sub" style="margin:0 0 10px">Tick the people you know. When one of them sits at a table, they can switch it from Generic to Original, and everyone at that table sees it. They can also pick their old name to get their old stats back. Admins always can. Only players signed in with Google can be added.</p>
+    <div class="acclist">${rows.map(r => `<label class="accrow"><input type="checkbox" data-act="friendtoggle" data-v="${esc(r.id)}" ${r.on ? 'checked' : ''} ${r.fixed ? 'disabled' : ''}><span>${esc(r.name)}</span>${r.on ? `<span class="tag ver-original">${r.fixed ? 'Always' : 'Original'}</span>` : ''}</label>`).join('') || '<p class="note">Players signed in with Google show up here after they’ve signed in once.</p>'}</div></section>`;
+}
 function adminView() {
   if (!canAdmin) return '<p class="empty">Only the page owner and the people they choose can see this.</p>';
   const all = games.filter(g => Array.isArray(g.seats) && Array.isArray(g.turns) && g.seats.length), versions = [...new Set(all.map(g => g.rulesVersion || '?'))].sort();
   const list = all.filter(g => (adminSel.rules === 'all' || g.rulesVersion === adminSel.rules) && (adminSel.excluded || !g.excluded)), fins = list.filter(g => g.status === 'over'), s = stats(list.filter(counted));
-  let h = `<section class="panel testcard"><div><h3>Test table</h3><p class="sub" style="margin:0">Play a practice game on this device to see and hear how things look. Force any hand, drag dice where you want them, jump to a roll-off or a close final round. Nothing is saved and it never counts toward stats.</p></div><button class="primary" data-act="test">Open test table</button></section>${isOwner ? adminAccess() : ''}${importCard()}
+  let h = `<section class="panel testcard"><div><h3>Test table</h3><p class="sub" style="margin:0">Play a practice game on this device to see and hear how things look. Force any hand, drag dice where you want them, jump to a roll-off or a close final round. Nothing is saved and it never counts toward stats.</p></div><button class="primary" data-act="test">Open test table</button></section>${friendList()}${isOwner ? adminAccess() : ''}${importCard()}
   <section><span class="step">Admin</span><h2 style="font-size:clamp(30px,4vw,40px)">Players, games and combos</h2><p class="sub">Turns from games that were ended early count in the odds and player numbers. Wins and final scores only come from finished games.</p>
   <div class="row"><label for="ad-rules" style="margin:0">Rules version</label><select id="ad-rules" style="width:auto"><option value="all">All versions</option>${versions.map(v => `<option ${adminSel.rules === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select><label style="margin:0;font-weight:500"><input type="checkbox" id="ad-ex" ${adminSel.excluded ? 'checked' : ''} style="width:auto;min-height:0"> Include excluded games</label></div>
   <div class="tiles"><div><b>${fins.length}</b><span>finished games</span></div><div><b>${list.length - fins.length}</b><span>unfinished or abandoned</span></div><div><b>${s.turns.length}</b><span>turns logged</span></div><div><b>${s.players.length}</b><span>players</span></div><div><b>${s.turns.filter(t => t.result === 'bushed').length}</b><span>${esc(ABBR.bushed)}</span></div><div><b>${s.turns.length ? (s.turns.reduce((a, t) => a + (t.result === 'bushed' ? 0 : Number(t.score) || 0), 0) / s.turns.length).toFixed(1) : '–'}</b><span>average turn score</span></div></div>
@@ -986,7 +996,7 @@ function adminView() {
   h += list.map(g => { const st = (() => { try { return T.standings(g); } catch (e) { return []; } })(), d = new Date(g.startedAt || g.createdAt), open = openDetails.has(g.id);
     return `<details class="game-row" data-id="${esc(g.id)}" ${open ? 'open' : ''}><summary><b>${isNaN(d) ? '' : esc(d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}))}</b><span>${g.seats.map(x => esc(x.name)).join(', ')}<br><span class="note">${g.status === 'over' ? `${esc((g.seats[g.winner] || {}).name)} won · ${esc({bushed: ABBR.bushed, cap: '100 cap', rounds: '10 rounds'}[g.endReason] || '')}` : esc(g.status === 'abandoned' ? 'ended early' : g.status)} · ${g.turns.length} turns · rules ${esc(g.rulesVersion || '?')}${g.excluded ? ' · <b>excluded</b>' : ''}</span></span><span class="tag">${esc(String(g.id).toUpperCase())}</span></summary>
     <div class="inner"><ol class="seats">${st.map((x, k) => `<li><span>${k + 1}. ${esc(x.name)}</span><span>${T.fmt(x.total)}</span></li>`).join('')}</ol>${g.opening && g.opening.firstName ? `<p class="note">Went first: ${esc(g.opening.firstName)} (${g.opening.mode === 'choose' ? 'chosen' : 'rolled'})</p>` : ''}
-    <ol class="log" style="max-height:260px">${(g.log || []).slice().reverse().map(e => `<li class="k-${esc(e.k)}"><i>R${e.round}</i><span>${esc(e.text)}</span></li>`).join('') || g.turns.slice().reverse().map(t => `<li><i>R${t.round}</i><span>${esc((g.seats[t.p] || {}).name)}: ${esc(ABBR[t.result] || t.result)} ${T.fmt(t.score)}</span></li>`).join('')}</ol>
+    <ol class="log" style="max-height:260px">${(g.log || []).slice().reverse().map(e => `<li class="k-${esc(e.k)}"><i>R${e.round}</i><span>${esc(T.told(e.text, g))}</span></li>`).join('') || g.turns.slice().reverse().map(t => `<li><i>R${t.round}</i><span>${esc((g.seats[t.p] || {}).name)}: ${esc(ABBR[t.result] || t.result)} ${T.fmt(t.score)}</span></li>`).join('')}</ol>
     <div class="row" style="margin-top:8px"><button class="small" data-act="exclude" data-v="${esc(g.id)}">${g.excluded ? 'Count this game in stats again' : 'Exclude from stats (test game)'}</button></div></div></details>`; }).join('') || '<p class="empty">No games yet.</p>';
   const gp = profiles.slice().sort((a, b) => a.name.localeCompare(b.name));
   h += `<h3 style="margin-top:24px">Player profiles</h3><div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>PIN</th><th>Created</th></tr></thead><tbody>${Object.entries(people).map(([u, p]) => `<tr><td>${esc(p.name)}</td><td>Google${Object.entries(links).filter(([, o]) => o === u).map(([id]) => ` · was ${esc(oldName(id))} <button class="small" data-act="unlink" data-v="${esc(id)}">Undo</button>`).join('')}</td><td>–</td><td>${p.at ? esc(new Date(p.at).toLocaleDateString()) : ''}</td></tr>`).join('')}${Object.keys(oldPlayers).filter(id => !links[id]).map(id => `<tr><td>${esc(oldPlayers[id].name)}</td><td>Old account, not signed in here yet</td><td>–</td><td></td></tr>`).join('')}${gp.map(p => `<tr><td>${esc(p.name)}</td><td>Guest</td><td>${p.pin ? 'Yes' : 'No'}</td><td>${p.at ? esc(new Date(p.at).toLocaleDateString()) : ''}</td></tr>`).join('')}</tbody></table></div><p class="note">PINs are stored scrambled where nobody, including you, can read them.</p></section>`;
@@ -1000,6 +1010,7 @@ async function importFile(file) {
   try {
     const x = JSON.parse(await file.text()); if (x.type !== 'ten-dice-private') throw new Error('That isn’t the 10 Dice private file.');
     if (x.pack) { await net.set('pack', {v: x.pack.v, data: JSON.stringify(x.pack)}); usePack(x.pack); }
+    (x.games || []).forEach(plainGame); // anyone can read a saved game, so the group's own names stay out of it
     for (const p of x.players || []) await net.set('old/u-' + p.id, {name: p.name});
     const have = await net.get('profiles') || {};
     for (const p of x.profiles || []) if (!have[p.pid]) await net.update('', {[`profiles/${p.pid}`]: {name: p.name, by: 'import', at: p.at, ...(p.pin ? {pin: true} : {})}, ...(p.pin ? {[`pins/${p.pid}`]: p.pin} : {})});
@@ -1031,9 +1042,9 @@ async function act(a, v) {
     case 'oldpick': return takeOld(v);
     case 'unlink': return askUser(`Unlink ${oldName(v)}?`, '', [['Unlink', 'Those old games stop counting for this player, and someone else can pick that name.', () => net.set('links/' + v, null).catch(() => { err = PERM; render(); }), 'primary']]);
     case 'invite': {
-      const url = `${location.origin}${location.pathname}#k=${member.key}`;
+      const url = location.origin + location.pathname;
       if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({title: '10 Dice', url}).catch(() => {});
-      return askUser('Invite a friend', `Anyone with this link can join your group’s tables, so only send it to friends.<br><input readonly value="${esc(url)}" onfocus="this.select()">`, [['Copy the link', '', () => copy(url, 'Invite link'), 'primary']], 'Close');
+      return askUser('Invite a friend', `Send this address to a friend. They sign in or pick a guest name, and they’re in.<br><input readonly value="${esc(url)}" onfocus="this.select()">`, [['Copy the link', '', () => copy(url, 'The link'), 'primary']], 'Close');
     }
     case 'tv': {
       try { const code = await net.makeCode(member.key, gid && !TEST ? gid : ''); return askUser('Show on a TV', `On the TV’s web browser, open <b>${esc(location.host + location.pathname)}</b> and type this code. It works for 10 minutes.<span class="bigcode">${code}</span>The TV only watches; it can’t roll.`, [], 'Done'); }
@@ -1048,7 +1059,7 @@ async function act(a, v) {
     case 'gother': { const f = gflow; gflow = null; err = f ? `Pick a different name, like “${f.name.slice(0, 18)} 2”, so your stats don’t mix with theirs.` : ''; return render(); }
     case 'gnew': { const f = gflow; if (f) return guestCreate(f.purpose, f.name, f.pin); return; }
     case 'create': {
-      const id = rid(5), g = T.newGame(id, uid, ident.name, dev, store.get('td-skin') || 'original');
+      const id = rid(5), g = T.newGame(id, uid, ident.name, dev, 'generic');
       try { await net.create(g); gid = id; await writeSeat(mySeat()); gid = null; alerts.announce(id); go('#t-' + id); }
       catch (e) { err = PERM; render(); }
       return;
@@ -1059,7 +1070,7 @@ async function act(a, v) {
     case 'couch': couchOpen = !couchOpen; gflow = null; err = ''; return render();
     case 'up': case 'down': { const ids = lobbySeats().map(s => s.id), i = +v, j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; return commit(g => { g.order = ids; }); }
     case 'mode': return commit(g => { if (g.status !== 'lobby') return false; g.openMode = v; });
-    case 'skin': store.set('td-skin', v); return commit(g => { if (g.status !== 'lobby' || !T.isHost(g, W())) return false; g.skin = v; });
+    case 'skin': if (v !== 'original') return toPlain(); if (!canOriginal()) return; return commit(g => { if (g.status !== 'lobby') return false; g.skin = 'original'; g.origBy = uid; });
     case 'reroll': return commit(g => { g.openEpoch = (g.openEpoch || 1) + 1; });
     case 'roll-all': {
       if (v === openKey() && G.status === 'lobby') { if (!T.isHost(G, W())) return; const st = openingState(); return doRollAll(v, st.round, st.need, st.dice); }
@@ -1069,6 +1080,7 @@ async function act(a, v) {
     }
     case 'reload': location.reload(); return;
     case 'test': return go('#test');
+    case 'friendtoggle': { const on = friends[v] !== true; friends = {...friends, [v]: on || undefined}; render(); return net.set('friends/' + v, on || null).catch(() => { err = PERM; render(); }); }
     case 'admintoggle': {
       if (!isOwner || !v) return;
       const next = adminIds.includes(v) ? adminIds.filter(x => x !== v) : adminIds.concat(v);
@@ -1089,6 +1101,7 @@ async function act(a, v) {
     case 'ro-start': return commit(g => { if (g.status !== 'rolloff' || g.ro) return false; g.ro = {key: 'ro' + rid(8), round: g.round}; });
     case 'launch': return commit(g => {
       if (!T.isHost(g, W())) return false;
+      if (g.skin === 'original' && !seatDocs.some(s => s.uid === g.origBy)) { g.skin = 'generic'; delete g.origBy; }
       const ss = lobbySeats().map(s => ({id: s.id, name: s.name, kind: s.kind, uid: s.uid || null, pid: s.pid || null, guest: !!s.guest, ctl: s.ctl || null}));
       return (g.openMode || 'roll') === 'choose' ? T.launch(g, ss, 'choose') : T.launch(g, ss, 'roll', openingState());
     });
@@ -1120,8 +1133,8 @@ async function act(a, v) {
     case 'board': boardOpen = !boardOpen; store.set('td-board', boardOpen ? '1' : '0'); return render();
     case 'rematch': if (TEST) { G = testJump('fresh'); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render(); } {
       if (!G || G.status !== 'over' || G.rematch) return;
-      const id = rid(5), ng = T.newGame(id, uid, ident.name, dev, skinOf(G)), cw = G.clockwise || G.seats;
-      ng.order = cw.map(s => s.id); ng.rematchOf = G.id;
+      const id = rid(5), ng = T.newGame(id, uid, ident.name, dev, G.origBy ? skinOf(G) : 'generic'), cw = G.clockwise || G.seats;
+      ng.order = cw.map(s => s.id); ng.rematchOf = G.id; if (ng.skin === 'original') ng.origBy = G.origBy;
       try { const old = (await net.get('seats/' + G.id)) || {}, from = G.id; await net.create(ng); let i = 0;
         for (const s of cw) if (old[s.id]) await net.set(`seats/${id}/${s.id}`, {...old[s.id], at: net.now() + i++}).catch(() => {});
         await commit(g => { if (g.rematch) return false; g.rematch = id; }); if (gid === from) go('#t-' + id); }
@@ -1224,7 +1237,6 @@ document.addEventListener('click', ev => { if (menuOpen && !ev.target.closest('.
 document.addEventListener('submit', ev => {
   const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault(); err = '';
   if (f.dataset.form === 'gname') nameSubmit($('c-name').value);
-  if (f.dataset.form === 'invite') { const k = ($('inv').value.match(/[#&]k=([\w-]+)/) || [, $('inv').value.trim()])[1]; inviteKey = k; begin(true); }
   if (f.dataset.form === 'tv') tvSubmit($('tv-code').value);
   if (f.dataset.form === 'gself') { gflow = null; guestStart($('g-name').value, $('g-pin').value); }
   if (f.dataset.form === 'gcouch') { gflow = null; guestSubmit('couch', $('cg-name').value, $('cg-pin').value); }
@@ -1239,7 +1251,9 @@ window.__tdx = {onLine: g => onLine(g), robar: g => robar(g), commit: fn => comm
 window.__td = () => ({table: dt && dt.dbg(), modal: !!($('g-modal') && $('g-modal').__h), G: G && {v: G.v, status: G.status, turnIdx: G.turnIdx, cur: !!G.cur, moves: G.cur ? G.cur.moves.length : null, blocked: G.cur ? G.cur.blocked : null, awaitPass: !!G.awaitPass, turns: G.turns.length}, hidden: document.hidden});
 
 /* ---------- boot ---------- */
-/* Getting in: 1) the private invite link, 2) Google, a guest name, or a TV code, 3) the tables. */
+/* Getting in: 1) Google, a guest name, or a TV code, 2) the tables. No invite needed (Evan, 2026-12-29).
+   Links with a key in them, from before that, still work. The owner's link also opens Admin.
+   The group's own names and artwork (Original) are for people switched on in Admin, and for whoever is at a table with them. */
 const saved = k => store.get(`td-${k}-${env}`), keep = (k, v) => store.set(`td-${k}-${env}`, v);
 let started = false, ownKey = '';
 // Reads the invite out of the link, remembers it, and takes it out of the address bar.
@@ -1247,12 +1261,12 @@ function readLink() {
   const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('k')) return;
   inviteKey = q.get('k'); ownKey = q.get('own') || ''; keep('key', inviteKey); if (ownKey) keep('own', ownKey); history.replaceState(null, '', location.pathname + location.search + '#tables');
 }
-async function begin(typed) {
+async function begin() {
   err = '';
-  if (!inviteKey) { gate = 'invite'; return render(); }
-  if (!net.uid) { keep('key', inviteKey); gate = ''; ident = null; return render(); }
-  member = await net.enter(inviteKey, {own: ownKey || (member && member.own), tv: tvUser});
-  if (!member) { keep('key', ''); inviteKey = ''; gate = 'invite'; err = typed ? 'That link isn’t one this game knows. Ask for a fresh one.' : 'Your invite has changed. Ask a friend for the new link.'; return render(); }
+  if (!net.uid) { if (inviteKey) keep('key', inviteKey); gate = ''; ident = null; return render(); }
+  const how = {own: ownKey || (member && member.own), tv: tvUser};
+  member = (inviteKey && await net.enter(inviteKey, how)) || await net.enter('open', how); if (!member) throw new Error('not let in');
+  inviteKey = member.key;
   keep('key', member.key); if (member.own) { ownKey = ''; keep('own', ''); }
   uid = dev = net.uid; isOwner = !!member.own; start();
   await whoAmI();
@@ -1295,18 +1309,48 @@ function watchHub() {
   }, () => { gamesLoaded = true; render(); });
 }
 const tidied = new Set();
+/* ---------- Original: the group's own names, artwork and clips ---------- */
+const isFriend = () => isOwner || adminIds.includes(uid) || friends[uid] === true;
+let packOff = null, packFor = '';
+// People switched on in Admin keep the pack on this device, and only download it again when it changes.
+function ownPack() {
+  if (!isFriend()) { if (packOff) { packOff(); packOff = null; dropPack(); render(); } if (saved('pack')) keep('pack', ''); return; }
+  if (packOff) return;
+  try { usePack(JSON.parse(saved('pack') || 'null')); } catch (e) {}
+  packOff = net.watch('pack/v', async v => { if (!v || (PACK && PACK.v === v)) return void plainLogs(); try { const p = await net.getPack(); usePack(JSON.parse(p.data)); keep('pack', p.data); render(); plainLogs(); } catch (e) {} });
+}
+// Everyone else gets it for as long as they're at a table that plays Original. It isn't kept.
+async function tablePack() {
+  if (TEST || !ready || isFriend()) return;
+  const want = G && gid && skinOf(G) === 'original' && G.origBy ? gid : '';
+  if (want === packFor) return; packFor = want; if (!want) return dropPack();
+  for (let i = 0; i < 6 && packFor === want; i++) { // the database lets us in once it has seen us at the table
+    try { const p = await net.getPack(want); if (packFor === want && p) { usePack(JSON.parse(p.data)); render(); } return; } catch (e) { await new Promise(r => setTimeout(r, 500 + 700 * i)); }
+  }
+  if (packFor === want) packFor = ''; 
+}
+// Only someone who is switched on, and sitting at the table, can turn Original on.
+const canOriginal = () => TEST || (isFriend() && seatDocs.some(x => x.uid === uid));
+const toPlain = () => commit(g => { if (g.status !== 'lobby' || g.skin === 'generic') return false; g.skin = 'generic'; delete g.origBy; });
+// Games saved before 0.11 have the group's own names in their logs. An admin's device swaps those for the {fill} kind, once.
+let cleaning = false;
+const plainText = t => ['pentagon', 'f93', 'twin', 'fill', 'bushed'].reduce((x, k) => (PACK && PACK.names[k] && PACK.names[k] !== PLAIN[k] ? x.split(PACK.names[k]).join(`{${k}}`) : x), String(t));
+function plainGame(g) { let n = 0; const fix = (o, k) => { if (o && typeof o[k] === 'string') { const t = plainText(o[k]); if (t !== o[k]) { o[k] = t; n++; } } }; fix(g, 'note'); (g.log || []).forEach(e => fix(e, 'text')); return n; }
+async function plainLogs() {
+  if (cleaning || !canAdmin || !PACK) return; cleaning = true;
+  for (const x of done.slice()) if (plainGame(JSON.parse(JSON.stringify(x)))) await net.change(x.id, g => plainGame(g) > 0).catch(() => {});
+  cleaning = false;
+}
 function start() {
   if (started) return; started = true;
   const w = (p, set) => net.watch(p, v => { set(v || {}); redraw(); });
   net.watch('admins', v => {
-    adminIds = Object.keys(v || {}); const was = canAdmin; canAdmin = isOwner || adminIds.includes(uid);
+    adminIds = Object.keys(v || {}); const was = canAdmin; canAdmin = isOwner || adminIds.includes(uid); ownPack();
     if (was !== canAdmin) { if (!canAdmin && (view === 'admin' || TEST)) location.hash = '#tables'; if (ident) route(); } else if (view === 'admin') render();
   });
   canAdmin = isOwner; w('people', v => { people = v; }); w('old', v => { oldPlayers = v; }); w('links', v => { links = v; }); w('profiles', setProfiles);
-  net.archive(l => { done = l; merge(); });
-  // The pack is kept on this device and only downloaded again when it changes.
-  try { usePack(JSON.parse(saved('pack') || 'null')); } catch (e) {}
-  net.watch('pack/v', async v => { if (!v || (PACK && PACK.v === v)) return; try { const d = await net.get('pack/data'); usePack(JSON.parse(d)); keep('pack', d); render(); } catch (e) {} });
+  net.archive(l => { done = l; merge(); plainLogs(); });
+  w('friends', v => { friends = v; ownPack(); });
 }
 window.__net = () => net; // used by the tests
 (async () => {
@@ -1316,7 +1360,7 @@ window.__net = () => net; // used by the tests
   try {
     net = await connect({emulator: local}); T.setClock(() => net.now()); await net.ready();
     net.onOnline = up => { lineChanged(up); if (view === 'table') paintGame(); };
-    if (net.uid) await begin(); else gate = inviteKey ? '' : 'invite';
+    if (net.uid) await begin(); else gate = '';
     if (gate === 'offline') gate = '';
   } catch (e) { console.warn(e); gate = 'offline'; offline = 'The game server didn’t answer. Check your connection and try again.'; }
   clearTimeout(slow); ready = true; if (ident) route(); else render();
