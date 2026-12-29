@@ -1,6 +1,6 @@
-import {connect, env} from './net.js?v=1.1.8';
-import * as alerts from './alerts.js?v=1.1.8';
-import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.8';
+import {connect, env} from './net.js?v=1.1.9';
+import * as alerts from './alerts.js?v=1.1.9';
+import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.9';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -173,7 +173,7 @@ function guestDone(purpose, p) {
 }
 async function nameSubmit(name) {
   name = String(name).trim().slice(0, 20); if (!name) { err = 'Type the name you want at the table.'; return render(); }
-  try { await net.set('people/' + uid, {name, at: net.now()}); people[uid] = {name}; setIdent({kind: 'google', name}); } catch (e) { err = PERM; render(); }
+  try { await net.set('people/' + uid, {name, at: net.now()}); people[uid] = {name}; if (ident) msg = `You’re ${name} from now on. Tables you’re already at keep the old name.`; setIdent({kind: 'google', name}); } catch (e) { err = PERM; render(); }
 }
 // Bring a player from the old version of the game along, so their games and stats carry on under this sign-in.
 async function takeOld(id) {
@@ -418,7 +418,7 @@ const pct = (a, b) => (b ? Math.round(100 * a / b) + '%' : '–');
 function renderWho() {
   const btn = (a, l) => `<button data-act="${a}">${l}</button>`;
   whoEl.innerHTML = !ident || !ready || gate ? '' : ident.kind === 'tv' ? `<span class="whoami">TV screen</span>${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('switch', 'Stop watching')}`
-    : `<span class="whoami"><span class="lbl">Playing as </span><b>${esc(ident.name)}</b><span class="lbl"> · ${ident.kind === 'google' ? 'Google account' : 'guest'}</span></span>${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('invite', 'Invite')}${btn('tv', 'Show on TV')}${canAdmin && view !== 'admin' ? btn('admin', 'Admin') : ''}${btn('switch', ident.kind === 'google' ? 'Sign out' : 'Switch player')}`;
+    : `<span class="whoami"><span class="lbl">Playing as </span><b>${esc(ident.name)}</b><span class="lbl"> · ${ident.kind === 'google' ? 'Google account' : 'guest'}</span></span>${canAdmin && view !== 'admin' ? btn('admin', 'Admin') : ''}${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('invite', 'Invite')}${btn('tv', 'Show on TV')}${btn('switch', ident.kind === 'google' ? 'Sign out' : 'Switch player')}`;
 }
 /* ---------- pop-ups that explain what a button does before it does it ---------- */
 const dlg = document.createElement('dialog'); dlg.id = 'ask'; document.body.appendChild(dlg);
@@ -561,6 +561,7 @@ function hubView() {
   h += '</div></section></div></section>';
   const s = stats(games.filter(g => !g.excluded && counted(g))), top = s.players.filter(a => a.games);
   h += `<section style="margin-top:32px"><h2 style="font-size:28px">Leaderboard</h2>${top.length ? `<div class="scroll"><table><thead><tr><th>Player</th><th>Games</th><th>Wins</th><th>Win %</th><th>Avg final</th><th title="Lowest and highest final total in any finished game">Min/Max</th><th>${esc(ABBR.bushed)}</th><th title="Most single-die rolls in one turn">Most rolls in a turn</th></tr></thead><tbody>${top.slice(0, 10).map(a => `<tr><td>${esc(a.name)} <span class="tag">${a.kind}</span></td><td>${a.games}</td><td>${a.wins}</td><td>${pct(a.wins, a.games)}</td><td>${avgFinal(a)}</td><td style="white-space:nowrap">${minMax(a)}</td><td>${a.bushed}</td><td>${a.maxRolls || '–'}</td></tr>`).join('')}</tbody></table></div>${canAdmin ? '<p class="note">Full player and game stats are in <button class="small" data-act="admin">Admin</button></p>' : ''}` : '<p class="empty">Finish a game and the leaderboard fills in.</p>'}</section>`;
+  if (ident.kind === 'google') h += `<details class="oldlink" id="rename"><summary>Change your name</summary><form data-form="gname"><label for="c-name">Your name at the table</label><input id="c-name" maxlength="20" value="${esc(ident.name)}"><button type="submit" style="margin-top:10px">Save name</button></form></details>`;
   const mineOld = ident.kind === 'google' ? oldFree() : [];
   if (mineOld.length) h += `<details class="oldlink"><summary>Missing your old stats?</summary><p class="note">Pick the name you used before. This can only be done once per name.</p><div class="sugs">${mineOld.map(id => `<button class="small" data-act="oldpick" data-v="${esc(id)}">That was me: <b>${esc(oldName(id))}</b>${played(id)}</button>`).join('')}</div><label for="old-pin">PIN <span class="note">(only if that name has one)</span></label><input id="old-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></details>`;
   return h;
@@ -709,7 +710,7 @@ function scoreboardView(g) {
     return `<li class="${up ? 'up' : ''}"><span><span class="nm">${esc(s.name)}</span>${T.controls(s, W()) ? ' <i class="me" title="Plays on this device"></i>' : ''}${up ? ' <span class="tag live">up now</span>' : nx ? ' <span class="tag">next</span>' : ''}<small>${l ? `Last: ${tname(g, l)} ${l.result === 'bushed' ? '· instant win' : T.fmt(l.score)}` : 'No turns yet'}${rank[p] > 1 ? ` · ${tot[p] - lead} behind` : n > 1 ? ' · leading' : ''}</small></span><span class="sc"><span class="place">${ord(rank[p])}</span><span class="tot">${T.fmt(tot[p])}</span></span></li>`; }).join('');
   h += '</ol>';
   h += `<button class="wide" style="margin-top:10px" data-act="board" aria-expanded="${boardOpen}">${boardOpen ? 'Hide score sheet' : 'Score sheet and game stats'}</button>`;
-  if (boardOpen) h += `<div style="margin-top:14px">${sheetView(g)}${gameStats(g)}</div>`;
+  if (boardOpen) h += `<div class="sheetbox">${sheetView(g)}${gameStats(g)}</div>`;
   return h;
 }
 function logView(g) {
@@ -1023,7 +1024,7 @@ function decideModal(g) {
   return `<div class="modal review good"><div class="kicker">${nm}</div><h3 style="color:var(--good)">${esc(NM(g).f93)} in ${c.decide}s!</h3><p class="mdetail">Keep the safe 0, or throw the ${n} extras at once. Any repeat scores minus their total; all different scores plus.</p>${can ? `<div class="acts"><button class="btn" data-act="keep">Keep the 0</button><button class="btn primary" data-act="gamble">${NM(g).gamble === 'gamble' ? 'Gamble' : esc(NM(g).gamble) + ':'} ${n} dice</button></div>` : `<p class="note pulse">${nm} is deciding…</p>`}</div>`;
 }
 function side(g) {
-  return `<div class="sidehead"><h2>Scoreboard</h2><button class="ghost closebtn" data-act="side">Close</button></div>${scoreboardView(g)}<h2 style="margin-top:24px">Game log</h2>${logView(g)}`;
+  return `<div class="sidehead"><h2>Scoreboard</h2><button class="ghost closebtn" data-act="side">Close</button></div>${scoreboardView(g)}<section class="sidelog"><h2>Game log</h2>${logView(g)}</section>`;
 }
 
 /* ---------- admin ---------- */
@@ -1329,17 +1330,26 @@ async function begin() {
   const how = {own: ownKey || (member && member.own), tv: tvUser};
   member = (inviteKey && await net.enter(inviteKey, how)) || await net.enter('open', how); if (!member) throw new Error('not let in');
   inviteKey = member.key;
+  const ownLink = !!ownKey;
   keep('key', member.key); if (member.own) { ownKey = ''; keep('own', ''); }
   uid = dev = net.uid; isOwner = !!member.own; start();
   await whoAmI();
+  // The owner's link says what it did, so nobody has to guess.
+  if (ownLink && ident) { msg = isOwner ? 'This Google account is the owner now. The Admin button is at the top, next to your name.' : 'To open Admin, tap Switch player at the top and sign in with Google.'; render(); }
 }
 async function whoAmI() {
   if (member.tv) return setIdent({kind: 'tv', name: 'TV'});
   if (net.isGoogle) {
     const me = await net.get('people/' + uid); if (me) { people[uid] = me; return setIdent({kind: 'google', name: me.name}); }
-    // First visit: offer the old names once they've loaded.
+    // First visit: straight to the tables under the Google first name (Evan, 2026-12-29). It can be changed there, and old names are offered there too.
     [oldPlayers, links] = (await Promise.all([net.get('old'), net.get('links')])).map(x => x || {}); setProfiles(await net.get('profiles'));
-    ident = null; gate = 'name'; return render();
+    // The preview shares its sign-in with the test version, so someone who has a name there keeps it.
+    if (env === 'next') { const name = await net.testName(); if (name) return nameSubmit(name); }
+    ident = null; gate = 'name';
+    if (!net.firstName) return render(); // no name on the Google account: the one case that still has to ask
+    const used = new Set(Object.values(await net.get('people').catch(() => null) || {}).map(p => String(p.name).toLowerCase()));
+    let n = 1, name = net.firstName; while (used.has(name.toLowerCase())) name = `${net.firstName.slice(0, 16)} ${++n}`;
+    return nameSubmit(name);
   }
   let g = null; try { g = JSON.parse(saved('ident') || 'null'); } catch (e) {}
   if (g && g.pid && (await net.get(`claims/${uid}/${g.pid}`).catch(() => null))) return setIdent(g);
