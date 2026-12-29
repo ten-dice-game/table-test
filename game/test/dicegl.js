@@ -107,17 +107,24 @@ void main() { float r = length(vQ); float a = uA * (1.0 - smoothstep(0.35, 1.0, 
       [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([t, src]) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p;
     };
-    let P, S;
-    try { P = prog(VS, FS); S = prog(SVS, SFS); } catch (e) { console.warn('dice renderer unavailable', e); return null; }
     const m = mesh(18, 0.22);
-    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.STATIC_DRAW);
-    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW);
-    const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const A = n => gl.getAttribLocation(P, n), U = (p, n) => gl.getUniformLocation(p, n);
-    const loc = {pos: A('aPos'), nrm: A('aNrm'), uv: A('aUV'), face: A('aFace'), q: gl.getAttribLocation(S, 'aQ')};
-    const u = {}; ['uM', 'uC', 'uH', 'uLift', 'uP', 'uRes', 'uZ', 'uBody', 'uPip', 'uAlpha'].forEach(n => { u[n] = U(P, n); });
-    const su = {}; ['uC', 'uR', 'uRes', 'uA'].forEach(n => { su[n] = U(S, n); });
-    let W = 0, Hh = 0, dpr = 1, source = () => [], queued = false;
+    let P, S, vb, ib, qb, loc, u, su, lost = false;
+    function init() {
+      P = prog(VS, FS); S = prog(SVS, SFS);
+      vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.STATIC_DRAW);
+      ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW);
+      qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const A = n => gl.getAttribLocation(P, n), U = (p, n) => gl.getUniformLocation(p, n);
+      loc = {pos: A('aPos'), nrm: A('aNrm'), uv: A('aUV'), face: A('aFace'), q: gl.getAttribLocation(S, 'aQ')};
+      u = {}; ['uM', 'uC', 'uH', 'uLift', 'uP', 'uRes', 'uZ', 'uBody', 'uPip', 'uAlpha'].forEach(n => { u[n] = U(P, n); });
+      su = {}; ['uC', 'uR', 'uRes', 'uA'].forEach(n => { su[n] = U(S, n); });
+    }
+    try { init(); } catch (e) { console.warn('dice renderer unavailable', e); return null; }
+    // Phones can take the graphics chip away while another app is open. Without this the dice stay invisible afterwards.
+    cv.addEventListener('webglcontextlost', ev => { ev.preventDefault(); lost = true; });
+    cv.addEventListener('webglcontextrestored', () => { try { init(); lost = false; dirty(); } catch (e) {} });
+    let W = 0, Hh = 0, dpr = 1, source = () => [], queued = false, warm = false, C = null, Cat = 0;
+    const GHOST = {M: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], size: 2, x: -20, y: -20, s: 1, alpha: 0, el: {classList: {contains: () => false}}};
 
     function size(w, h) {
       dpr = Math.min(2.5, window.devicePixelRatio || 1); W = w; Hh = h;
@@ -125,12 +132,12 @@ void main() { float r = length(vQ); float a = uA * (1.0 - smoothstep(0.35, 1.0, 
       draw();
     }
     function draw() {
-      queued = false; if (!W) return;
+      queued = false; if (!W || lost) return;
       gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const list = source().filter(e => e.M && e.size);
-      const cs = getComputedStyle(root), col = n => rgb(cs.getPropertyValue(n));
-      const C = {hi: col('--die-hi'), pip: col('--pip'), acc: col('--accent'), on: col('--on-accent'), good: col('--die-good'), gold: col('--die-gold')};
+      if (!warm) { warm = true; list.push(GHOST); } // the first die drawn makes the phone build its drawing code, so do that before the first roll
+      if (!C || performance.now() - Cat > 400) { Cat = performance.now(); const cs = getComputedStyle(root), col = n => rgb(cs.getPropertyValue(n)); C = {hi: col('--die-hi'), pip: col('--pip'), acc: col('--accent'), on: col('--on-accent'), good: col('--die-good'), gold: col('--die-gold')}; }
       // contact shadows first: tight and dark on the felt, wider and fainter as the die rises
       gl.useProgram(S); gl.disable(gl.DEPTH_TEST);
       gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.enableVertexAttribArray(loc.q); gl.vertexAttribPointer(loc.q, 2, gl.FLOAT, false, 0, 0);

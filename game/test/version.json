@@ -1,6 +1,18 @@
 {
-  "version": "0.4",
+  "version": "0.5",
   "changes": [
+    {
+      "version": "0.5",
+      "notes": [
+        "Opened from the Home Screen, the page fits the screen and the top is no longer cut off or blurred.",
+        "On phones a game fits the screen exactly, in the browser and from the Home Screen. Nothing scrolls or resizes.",
+        "Sound works on iPhones with the silent switch on, and comes back after a call or another app. Use the speaker button to mute.",
+        "Roll sounds and dice stay together: lighter sounds, no skipped starts, and wireless headphone delay is allowed for.",
+        "Dice roll on every phone, also with Reduce Motion on. You can turn that off in the menu. Android phones buzz as dice land.",
+        "If the host leaves a table, whoever has been there longest becomes the host.",
+        "If you type a guest name someone already uses, the game asks if that’s you."
+      ]
+    },
     {
       "version": "0.4",
       "notes": [

@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.4';
-import * as alerts from './alerts.js?v=0.4';
+import {connect, env} from './net.js?v=0.5';
+import * as alerts from './alerts.js?v=0.5';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -35,7 +35,7 @@ let boardOpen = store.get('td-board') === '1', hubSeats = {}, hubUnsubs = {}, of
 const face = n => `<rect x="2" y="2" width="36" height="36" rx="8"/>${n ? PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6"/>`).join('') : ''}`;
 // Roll animations keyed by die, so a re-render mid-roll picks up where it left off instead of restarting.
 const tumbles = new Map(), ROLL_MS = 950;
-function tumbleFor(k, ms = ROLL_MS) { if (window.TDSound) setTimeout(() => TDSound.land(0.8), ms * 0.6 + Math.random() * 60); tumbles.set(k, {start: Date.now(), end: Date.now() + ms, phi: Math.random() * 360 | 0, a0: -360 * (2 + (Math.random() * 2 | 0)), dx: (Math.random() - .5) * 30 | 0}); }
+function tumbleFor(k, ms = ROLL_MS) { if (window.TDSound) TDSound.land(0.8, (ms * 0.6 + Math.random() * 60) / 1000); tumbles.set(k, {start: Date.now(), end: Date.now() + ms, phi: Math.random() * 360 | 0, a0: -360 * (2 + (Math.random() * 2 | 0)), dx: (Math.random() - .5) * 30 | 0}); }
 function die(n, cls = '') { return `<svg class="die ${cls}" viewBox="0 0 40 40" aria-hidden="true">${face(n)}</svg>`; }
 // A real cube that rolls and lands on n.
 function die3(n, tk) {
@@ -124,18 +124,29 @@ async function guestSubmit(purpose, name, pin) {
   if (!name) { err = 'Type a name first.'; return render(); }
   if (pin && !/^\d{4}$/.test(pin)) { err = 'A PIN is exactly 4 digits, or leave it blank.'; return render(); }
   const exact = profiles.find(p => p.name.toLowerCase() === name.toLowerCase());
-  if (exact) return guestTake(purpose, exact, pin);
+  // A name that's already taken: its PIN, or having used it on this device settles it. Otherwise ask, so two people never share stats by accident.
+  if (exact) {
+    if (exact.pin || (exact.name === name && (await net.get(`claims/${uid}/${exact.pid}`).catch(() => null)))) return guestTake(purpose, exact, pin);
+    gflow = {purpose, name, pin, sug: [exact.pid], exact: true, text: `Someone called “${exact.name}” already plays here. Is that ${purpose === 'couch' ? 'this player' : 'you'}?`}; return askSug();
+  }
   const sug = profiles.filter(p => close(name, p.name) && !links['p-' + p.pid]).map(p => p.pid);
-  if (sug.length) { gflow = {purpose, name, pin, sug: sug.slice(0, 5), text: `Nobody is called “${name}” yet. Did you mean one of these?`}; return render(); }
+  if (sug.length) { gflow = {purpose, name, pin, sug: sug.slice(0, 5), text: `Nobody is called “${name}” yet. Did you mean one of these?`}; return askSug(); }
   return guestCreate(purpose, name, pin);
 }
-async function guestTake(purpose, p, pin) {
+// The question shows under the form, which a phone's keyboard can cover.
+function askSug() { if (document.activeElement) document.activeElement.blur(); render(); const q = document.querySelector('.sugs'); if (q) q.scrollIntoView({block: 'center'}); }
+async function guestTake(purpose, p, pin, then) {
   if (links['p-' + p.pid] && links['p-' + p.pid] !== uid) { err = `${p.name} now plays with a Google account. Sign in with that account, or pick another name.`; return render(); }
-  if (p.pin && !pin) { err = `${p.name} is protected by a PIN. Enter it to continue.`; return render(); }
+  if (p.pin && !pin) { err = `${p.name} is taken and protected by a PIN. If that’s you, enter the PIN. If not, pick another name.`; return render(); }
   if (!(await claim(p, pin))) { err = p.pin ? `That PIN doesn’t match ${p.name}.` : PERM; return render(); }
-  guestDone(purpose, p);
+  guestDone(purpose, then ? await then() : p);
 }
 function guestPick(pid) { const p = prof(pid); if (p && gflow) return guestTake(gflow.purpose, p, gflow.pin); }
+// Same player, but with the name written the way it was just typed.
+async function guestRespell(pid) {
+  const p = prof(pid), f = gflow; if (!p || !f) return;
+  const name = f.name; await guestTake(f.purpose, p, f.pin, async () => { try { await net.set(`profiles/${pid}/name`, name); profiles = profiles.map(x => (x.pid === pid ? {...x, name} : x)); return {...p, name}; } catch (e) { return p; } });
+}
 async function guestCreate(purpose, name, pin) {
   const pid = 'pr' + rid(8), p = {name, by: uid, at: net.now()};
   try {
@@ -179,7 +190,7 @@ function route() {
 function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 function closeTable() {
   tUnsubs.forEach(u => { try { u(); } catch (e) {} }); tUnsubs = [];
-  if (tbl) { tbl.close(); tbl = null; } present = {}; awaySince = 0; ask = null;
+  if (tbl) { tbl.close(); tbl = null; } present = {}; awaySince = 0; ask = null; if (dlg.open) dlg.close(); // a pop-up about this table goes with it
   gid = null; G = null; seatDocs = []; rollDocs = []; rollsSeen = false; couchOpen = false; busy = ''; err = ''; menuOpen = false;
   ops = [];
   TEST = false; FORCE.length = 0; testOpen = false;
@@ -205,7 +216,14 @@ function openTable(id) {
 const AWAY_MS = 15000;
 const isHere = u => !!present[u];
 function checkHost() { if (!G || TEST || isHere(G.host)) awaySince = 0; else if (!awaySince) awaySince = Date.now(); }
-setInterval(() => { if (!gid || TEST) return; checkHost(); if (awaySince) paintGame(); }, 3000);
+setInterval(() => { if (!gid || TEST) return; checkHost(); if (awaySince) { paintGame(); lobbyTakeover(); } }, 3000);
+// A table can't launch without its host. If the host closed the game or lost signal, the next in line takes over after 30 seconds.
+let takingOver = false;
+async function lobbyTakeover() {
+  if (!G || G.status !== 'lobby' || takingOver || Date.now() - awaySince < 30000 || !net.online) return;
+  const n = nextHost(G); if (!n || n.uid !== uid) return;
+  takingOver = true; const was = err; if (!(await handOver(n, 'the host was away'))) err = was; takingOver = false; render();
+}
 // Everyone else with a seat who has this table open right now.
 const othersHere = g => [...new Set(g.seats.map(s => s.ctl))].filter(u => u && u !== uid && isHere(u));
 const seatedHere = g => g.seats.some(s => T.controls(s, W()));
@@ -346,17 +364,38 @@ const COUNTS = 'Nobody wins, but every turn played still counts in the odds and 
 const names = l => l.map(esc).join(l.length === 2 ? ' and ' : ', ');
 function askEnd(g) { askUser('End this game for everyone?', '', [['End the game', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame(), 'primary']], 'Keep playing'); }
 async function endGame() { if (await commit(g => T.endEarly(g, ident.name))) go('#tables'); }
+// Who takes over when the host goes: whoever sat down first, out of the people who have the table open now.
+function nextHost(g) {
+  const lobby = g.status === 'lobby', ids = lobby ? null : new Set(g.seats.map(s => s.id));
+  const l = seatDocs.filter(s => (lobby || ids.has(s.id)) && s.ctl !== g.host && isHere(s.ctl)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  if (!l.length) return null;
+  const mine = l.filter(s => s.ctl === l[0].ctl); return {uid: l[0].ctl, name: (mine.find(s => s.uid) || mine[0]).name};
+}
+const handOver = (n, why) => commit(g => T.setHost(g, n.uid, n.name, why));
+// Leaving a table that hasn't started yet.
+function askLeaveLobby() {
+  const g = G, host = T.isHost(g, W()), mine = seatDocs.filter(s => s.ctl === uid), next = host ? nextHost(g) : null, to = next ? ` ${esc(next.name)} becomes the host and can launch the game.` : '';
+  if (!host && !mine.length) return go('#tables');
+  const pass = async () => { if (next && T.isHost(G, W())) await handOver(next, `${ident.name} left`); };
+  const leave = async () => { await pass(); for (const s of mine) await net.set(`seats/${g.id}/${s.id}`, null).catch(() => {}); go('#tables'); };
+  const others = seatDocs.some(s => s.ctl !== uid);
+  askUser('Leave this table?', '', [
+    ...(host && !others ? [['Close the table', 'Nobody else has joined yet. It disappears from everyone’s list.', async () => { if (await commit(x => { if (x.status !== 'lobby') return false; x.status = 'abandoned'; x.endedEarly = true; })) go('#tables'); }, 'primary']]
+      : [['Leave the table', `You give up your seat, and the table stays open for the others.${to}`, leave, 'primary']]),
+    [mine.length ? 'Step out, keep my seat' : 'Step out', `You can come back from Tables.${next ? to : host ? ' If you’re still away when someone else is here, they become the host.' : ' If the game launches while you’re away, you’re still in it.'}`, async () => { await pass(); go('#tables'); }]], 'Stay');
+}
 // Leaving never ends a game that someone else still has open.
 function askLeave() {
-  const g = G; if (!g || TEST || !['playing', 'rolloff', 'tiebreak'].includes(g.status) || !seatedHere(g)) return go('#tables');
-  const others = othersHere(g), host = T.isHost(g, W()), next = host && others.length ? others.find(u => g.seats.some(s => s.uid === u)) || others[0] : null;
+  const g = G; if (g && !TEST && g.status === 'lobby') return askLeaveLobby();
+  if (!g || TEST || !['playing', 'rolloff', 'tiebreak'].includes(g.status) || !seatedHere(g)) return go('#tables');
+  const others = othersHere(g), host = T.isHost(g, W()), next = host && others.length ? nextHost(g) : null;
   if (!others.length) return askUser('You’re the last one here', 'Nobody else has this game open.', [
     ['End the game', `This closes the game for good. ${COUNTS}`, () => endGame(), 'primary'],
     ['Leave it open for later', 'The game waits as it is. Anyone in it can rejoin from Tables. If nobody touches it for 12 hours it ends by itself.', () => go('#tables')]], 'Keep playing');
   const mine = g.status === 'playing' && !g.awaitPass && T.controls(g.seats[g.turnIdx], W());
   askUser('Leave this game?', '', [
-    ['Leave, keep the game open', `Only you leave. ${names(others.map(u => nameOfDev(g, u)))} can keep playing, and your seat and score stay put. Rejoin from Tables any time.${next ? ` ${esc(nameOfDev(g, next))} becomes the host.` : ''}${mine ? ` It’s your turn: ${next ? esc(nameOfDev(g, next)) : 'the host'} can roll for you while you’re away.` : ''}`,
-      async () => { if (next) await commit(x => T.setHost(x, next, nameOfDev(x, next), `${ident.name} left`)); go('#tables'); }, 'primary'],
+    ['Leave, keep the game open', `Only you leave. ${names(others.map(u => nameOfDev(g, u)))} can keep playing, and your seat and score stay put. Rejoin from Tables any time.${next ? ` ${esc(next.name)} becomes the host.` : ''}${mine ? ` It’s your turn: ${next ? esc(next.name) : 'the host'} can roll for you while you’re away.` : ''}`,
+      async () => { if (next) await handOver(next, `${ident.name} left`); go('#tables'); }, 'primary'],
     ...(host ? [['End the game for everyone', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame()]] : [])], 'Stay');
 }
 function render() {
@@ -398,6 +437,10 @@ function gateView(k) {
 const played = id => { const n = done.filter(g => g.status === 'over' && !g.excluded && (g.seats || []).some(s => (s.uid ? 'u-' + s.uid : 'p-' + s.pid) === id)).length; return n ? ` · ${n} game${n === 1 ? '' : 's'}` : ''; };
 const tvPanel = () => `<section class="panel choice"><h3>This is a TV</h3><p class="sub">On your phone, open the game and tap Show on TV. Then type the 6 letters here.</p><form data-form="tv"><label for="tv-code">Code</label><input id="tv-code" class="code6" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit">Watch</button></form></section>`;
 function sugView() {
+  if (gflow.exact) {
+    const p = prof(gflow.sug[0]); if (!p) return '';
+    return `<div class="sugs"><p class="note" style="margin:0">${esc(gflow.text)}</p><button data-act="gpick" data-v="${esc(p.pid)}">Yes, play as <b>${esc(p.name)}</b>${p.pin ? ' · has a PIN' : ''}</button>${p.name !== gflow.name ? `<button data-act="grespell" data-v="${esc(p.pid)}">Yes, and write it <b>${esc(gflow.name)}</b></button>` : ''}<button data-act="gother">No, that’s someone else</button></div>`;
+  }
   return `<div class="sugs"><p class="note" style="margin:0">${esc(gflow.text)}</p>${gflow.sug.map(pid => { const p = prof(pid); return p ? `<button data-act="gpick" data-v="${esc(pid)}">That’s me: <b>${esc(p.name)}</b>${p.pin ? ' · has a PIN' : ''}</button>` : ''; }).join('')}<button data-act="gnew">No, create a new player called <b>${esc(gflow.name)}</b></button></div>`;
 }
 const recent = (g, h) => Date.parse(g.updatedAt || g.createdAt) > clock() - 36e5 * h;
@@ -825,7 +868,7 @@ function topBar(g) {
   const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = Math.min(g.round, T.ROUNDS);
   const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${g.status === 'over' || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
   return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${g.status === 'over' ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
-  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
+  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
 }
 function strip(g) {
   const t = T.totals(g), st = T.standings(g), rank = {}, n = g.seats.length; st.forEach((x, k) => { rank[x.p] = k + 1; });
@@ -981,6 +1024,8 @@ async function act(a, v) {
     case 'admin': return go('#admin');
     case 'open': return go('#t-' + v);
     case 'gpick': return guestPick(v);
+    case 'grespell': return guestRespell(v);
+    case 'gother': { const f = gflow; gflow = null; err = f ? `Pick a different name, like “${f.name.slice(0, 18)} 2”, so your stats don’t mix with theirs.` : ''; return render(); }
     case 'gnew': { const f = gflow; if (f) return guestCreate(f.purpose, f.name, f.pin); return; }
     case 'create': {
       const id = rid(5), g = T.newGame(id, uid, ident.name, dev, store.get('td-skin') || 'original');
@@ -989,7 +1034,7 @@ async function act(a, v) {
       return;
     }
     case 'join': return writeSeat(mySeat());
-    case 'leave': return removeSeat(myId());
+    case 'leave': return askLeaveLobby();
     case 'unseat': return removeSeat(v);
     case 'couch': couchOpen = !couchOpen; gflow = null; err = ''; return render();
     case 'up': case 'down': { const ids = lobbySeats().map(s => s.id), i = +v, j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; return commit(g => { g.order = ids; }); }
@@ -1016,6 +1061,7 @@ async function act(a, v) {
     case 'tskin': if (G) { G = {...G, skin: v}; } return render();
     case 'tjump': if (busy || (dt && dt.busy())) return; G = testJump(v); testOpen = false; dinged.clear(); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render();
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
+    case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();
     case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return paintGame();
     case 'ro-ok': return commit(g => T.ackRolloff(g, dev, tableDevs(g)));
     case 'ro-force': return commit(g => !!g.roShow && clock() - (Date.parse(g.roShow.at) || 0) >= T.PASS_ANYONE_MS && T.ackRolloff(g));
@@ -1148,6 +1194,8 @@ window.addEventListener('gamepadconnected', ev => {
 if (pads().length && !padLoop) padLoop = requestAnimationFrame(padTick);
 // A small rumble when your own dice land (only if a controller is in use).
 function rumbleSoon() {
+  // Android phones buzz as the dice land. iPhones don't let web pages do this.
+  if (navigator.vibrate && (!window.TDSound || TDSound.isOn())) setTimeout(() => { try { navigator.vibrate([22, 90, 14, 70, 8]); } catch (e) {} }, 420);
   const gp = lastPad; if (!gp || !gp.vibrationActuator || !gp.connected) return;
   setTimeout(() => whenIdle(() => { try { gp.vibrationActuator.playEffect('dual-rumble', {duration: 140, strongMagnitude: .25, weakMagnitude: .55}); } catch (e) {} }), 200);
 }

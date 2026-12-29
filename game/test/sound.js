@@ -1,55 +1,79 @@
 /* 10 Dice sounds, all made in the browser (no audio files):
    dice clacking on the felt, a soft chime when your turn starts, and a heartbeat for a close final round.
-   Phones only allow sound after the first tap, so the audio engine wakes up on the first touch or click. */
+   Phones only allow sound after the first tap, so the audio engine wakes up on the first touch or click.
+   iPhones add two more hurdles. The silent switch mutes web pages unless the page says it plays media, and after a call
+   or a trip to another app the engine can stop, or claim to run while making no sound. Each tap checks for that. */
 window.TDSound = (() => {
-  let ctx = null, master = null, noise = null, on = true;
+  let ctx = null, master = null, on = true;
+  let heartBus = null, heartOn = false, bpm = 66, nextBeat = 0, timer = null;
   try { on = localStorage.getItem('td-sound') !== 'off'; } catch (e) {}
 
+  // Sound on: play through the silent switch, like a video. Sound off: leave other apps' music alone.
+  function session() { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'ambient'; } catch (e) {} }
+  session();
+  let seen = null; // the audio clock at the last tap, to catch an engine that has stalled
+  function wake() {
+    session();
+    if (ctx) {
+      const t = performance.now(), stalled = ctx.state === 'running' && seen && seen.c === ctx && t - seen.t > 1500 && ctx.currentTime - seen.at < 0.05;
+      if (ctx.state === 'closed' || stalled) { try { ctx.close().catch(() => {}); } catch (e) {} ctx = null; heartOn = false; clearInterval(timer); timer = null; }
+    }
+    const c = ensure(); if (!c) return;
+    seen = {c, t: performance.now(), at: c.currentTime};
+    if (c.unlocked) return; c.unlocked = true;
+    const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, c.sampleRate); s.connect(c.destination); s.start(0); // iPhones open up once something has played from a tap
+  }
   function ensure() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 1 : 0; master.connect(ctx.destination);
-      noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate);
-      const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {}); // 'suspended', or 'interrupted' on iPhones
     return ctx;
   }
-  ['pointerdown', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, ensure, {passive: true, capture: true}));
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, wake, {passive: true, capture: true}));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { seen = null; if (ctx) ensure(); } });
   const ready = () => ctx && ctx.state === 'running' && on;
 
   // One die touching down on a padded felt mat: a soft, cushioned "puff-thump".
   // No sharp click and no ring: the attack is rounded off over a few milliseconds, the highs are filtered away,
-  // and the body is a low, quick thump. Each die has a slightly different pitch (tone); harder hits are a bit fuller.
+  // and the body is a low, quick thump. Harder hits are a bit fuller.
+  // A throw is about 40 of these, too many to build from scratch on a phone without the sound falling behind,
+  // so a few are made once and replayed at slightly different pitches.
+  const LEVELS = [0.1, 0.25, 0.5, 0.8, 1];
+  let hits = null;
+  function makeHits(rate) {
+    return LEVELS.map(strength => {
+      const len = 0.05 + 0.04 * strength, atk = 0.004 + 0.003 * (1 - strength), v = 0.42 * Math.pow(strength, 1.2), n = Math.ceil((len + 0.04) * rate);
+      const out = new Float32Array(n), env = (t, peak, a, end) => (t < a ? peak * Math.pow(1e-4 / peak, 1 - t / a) : t < end ? peak * Math.pow(1e-4 / peak, (t - a) / (end - a)) : 0);
+      const k = 1 - Math.exp(-2 * Math.PI * (380 + 420 * strength) / rate); let l = [0, 0, 0, 0], p = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / rate; let x = Math.random() * 2 - 1; for (let q = 0; q < 4; q++) x = l[q] += (x - l[q]) * k; // the cushioned contact
+        p += 2 * Math.PI * 200 * Math.pow(0.6, Math.min(1, t / len)) / rate; // the low body of the thump
+        out[i] = x * 1.6 * env(t, v, atk, len) + Math.sin(p) * env(t, v * 0.55, atk + 0.002, len + 0.01) + (strength > 0.5 ? Math.sin(2 * Math.PI * 620 * t) * env(t, v * 0.07, atk, 0.03) : 0); // plus a faint "tock" on harder hits
+      }
+      return out;
+    });
+  }
+  // Wireless headphones and some phones play sound late. Landings are known ahead of time, so they are sent that much early.
+  const late = () => Math.min(0.35, Math.max(0, ctx.outputLatency || 0));
   function hit(strength = 1, tone = 0.5, at = 0) {
-    if (!ready() || strength <= 0) return;
-    const t = ctx.currentTime + at + Math.random() * 0.004, v = 0.42 * Math.pow(Math.min(1, strength), 1.2);
-    const atk = 0.004 + 0.003 * (1 - strength), len = 0.05 + 0.04 * strength;
-    // the cushioned contact: noise through two gentle low-pass filters
-    const src = ctx.createBufferSource(); src.buffer = noise; src.playbackRate.value = 0.7 + Math.random() * 0.3;
-    const lp1 = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter(); lp1.type = lp2.type = 'lowpass';
-    lp1.frequency.value = lp2.frequency.value = 380 + 420 * strength; lp1.Q.value = lp2.Q.value = 0.5;
-    const g1 = ctx.createGain(); g1.gain.setValueAtTime(0.0001, t); g1.gain.exponentialRampToValueAtTime(v, t + atk); g1.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    src.connect(lp1).connect(lp2).connect(g1).connect(master); src.start(t, Math.random() * 0.2, len + 0.02);
-    // the low body of the thump
-    const o = ctx.createOscillator(); o.type = 'sine'; const f = 165 + tone * 70;
-    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + len);
-    const g2 = ctx.createGain(); g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(v * 0.55, t + atk + 0.002); g2.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.01);
-    o.connect(g2).connect(master); o.start(t); o.stop(t + len + 0.03);
-    // a faint, muffled "tock" of the die itself, only on the harder hits
-    if (strength > 0.5) {
-      const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 520 + tone * 200;
-      const g3 = ctx.createGain(); g3.gain.setValueAtTime(0.0001, t); g3.gain.exponentialRampToValueAtTime(v * 0.07, t + atk); g3.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-      o2.connect(g3).connect(master); o2.start(t); o2.stop(t + 0.04);
+    if (!on || !ctx || strength <= 0) return;
+    if (ctx.state !== 'running') { // waking up: play the ones that are still to come
+      const t = performance.now(); ctx.resume().then(() => { const left = at - (performance.now() - t) / 1000; if (left >= 0 && ctx.state === 'running') hit(strength, tone, left); }, () => {}); return;
     }
+    if (!hits || hits.rate !== ctx.sampleRate) { hits = makeHits(ctx.sampleRate).map(d => { const b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.getChannelData(0).set(d); return b; }); hits.rate = ctx.sampleRate; }
+    strength = Math.min(1, strength); const n = LEVELS.findIndex(l => l >= strength - 0.001), src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = hits[n]; src.playbackRate.value = 0.85 + tone * 0.35; g.gain.value = Math.pow(strength / LEVELS[n], 1.2);
+    src.connect(g).connect(master); src.start(ctx.currentTime + Math.max(0, at - late()) + Math.random() * 0.004);
   }
   // For the small dice (opening roll, roll-offs): a drop and a couple of fading bounces.
-  function land(strength = 1) { const tone = Math.random(); [[0, 1], [0.16, 0.42], [0.26, 0.18], [0.32, 0.07]].forEach(([d, s]) => hit(strength * s, tone, d)); }
+  function land(strength = 1, at = 0) { const tone = Math.random(); [[0, 1], [0.16, 0.42], [0.26, 0.18], [0.32, 0.07]].forEach(([d, s]) => hit(strength * s, tone, at + d)); }
   const clack = hit;
 
   // Your turn: a quiet two-note chime.
-  function ding() {
-    if (!ready()) return;
+  function ding(again) {
+    if (!ready()) { if (on && ctx && again !== true) ctx.resume().then(() => ding(true), () => {}); return; }
     const t = ctx.currentTime + 0.02;
     [[1318.5, 0], [1975.5, 0.11]].forEach(([f, d]) => {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f;
@@ -59,7 +83,6 @@ window.TDSound = (() => {
   }
 
   // Heartbeat: "lub-dub" thumps, faded in and out on their own volume control.
-  let heartBus = null, heartOn = false, bpm = 66, nextBeat = 0, timer = null;
   // A soft, rounded thump: slow attack, low tone, no click. Meant to sit under everything else.
   function thump(t, v) {
     const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), g2 = ctx.createGain(), lp = ctx.createBiquadFilter();
@@ -93,7 +116,8 @@ window.TDSound = (() => {
   function load(name, url) {
     if (clips[name]) return; clips[name] = 'loading';
     fetch(url).then(r => r.arrayBuffer()).then(ab => {
-      const c = ensure(); if (!c) return;
+      const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!O) return;
+      const c = new O(1, 1, 44100); // decoding here keeps the real engine from starting before the first tap, which can leave an iPhone silent
       return new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
     }).then(buf => { if (buf) clips[name] = buf; else delete clips[name]; }).catch(() => { delete clips[name]; });
   }
@@ -105,7 +129,7 @@ window.TDSound = (() => {
 
   function setOn(v) {
     on = !!v; try { localStorage.setItem('td-sound', on ? 'on' : 'off'); } catch (e) {}
-    if (ensure()) master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.05);
+    session(); if (ensure()) master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.05);
     if (!on && heartOn) heart(false);
   }
   return {hit, land, clack, ding, heart, load, clip, setOn, isOn: () => on, heartOn: () => heartOn};

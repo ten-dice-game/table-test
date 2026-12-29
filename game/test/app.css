@@ -15,7 +15,7 @@
 html,body{margin:0;height:100%}
 body{background:radial-gradient(1200px 600px at 50% -200px,#1a1f2a 0,transparent 70%),var(--bg);color:var(--ink);font:15.5px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,.big{font-family:Outfit,Inter,sans-serif;letter-spacing:-.015em;line-height:1.08;margin:0}
-.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 18px;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:rgba(11,13,17,.7);backdrop-filter:blur(10px);position:sticky;top:0;z-index:30}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 18px;padding:12px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:env(safe-area-inset-top);z-index:30}
 .top h1{font-size:22px;font-weight:800;display:flex;align-items:center;gap:10px}
 .logo{width:28px;height:28px}.logo rect{fill:var(--accent)}.logo circle{fill:#fff}
 .who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
@@ -127,7 +127,7 @@ details.game-row summary b{font-family:Outfit,sans-serif;font-size:18px}
 details.game-row .inner{padding:8px 0 4px}
 .pulse{animation:pulse 1.3s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.45}}
-#fx{position:fixed;left:0;right:0;top:70px;pointer-events:none;display:flex;justify-content:center;z-index:40}
+#fx{position:fixed;left:0;right:0;top:calc(70px + env(safe-area-inset-top));pointer-events:none;display:flex;justify-content:center;z-index:40}
 .splash{background:rgba(20,23,29,.92);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:10px 18px;box-shadow:var(--shadow);animation:toast 2.3s ease both;max-width:min(92vw,420px);text-align:center}
 .splash b{font-family:Outfit,sans-serif;font-size:18px;display:block}
 .splash span{font-size:14px;color:var(--mute)}
@@ -208,7 +208,7 @@ main:has(.gscreen){max-width:1440px;padding-top:14px}
 .mdice{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:4px 0 14px}
 .mdice .die{width:28px;height:28px}
 .modal .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-.gside{background:linear-gradient(180deg,var(--surface),#111419);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);max-height:calc(100svh - 110px);overflow:auto;position:sticky;top:76px}
+.gside{background:linear-gradient(180deg,var(--surface),#111419);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);max-height:calc(100svh - 110px);overflow:auto;position:sticky;top:calc(76px + env(safe-area-inset-top))}
 .gside h2{font-size:20px;font-weight:700}
 .sidehead{display:flex;justify-content:space-between;align-items:center}
 @media(max-width:959px){
@@ -235,7 +235,9 @@ main:has(.gscreen){max-width:1440px;padding-top:14px}
   .gt-right .ghost{min-height:36px;padding:4px 12px;font-size:14px}
   main{padding:12px 10px 30px}
 }
-@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  html:not(.still) .die3.rolling,html:not(.still) .die3.rolling .cube{animation-duration:.95s!important}}
+.still .die3.rolling,.still .die3.rolling .cube{animation:none}
 
 /* ---- Anchor tray: a soft brushed-gold tray at the left of the mat, one pocket per row ---- */
 .atray{position:absolute;z-index:0;border-radius:14px;pointer-events:none;
@@ -348,12 +350,17 @@ html{-webkit-text-size-adjust:100%}
 button,.tdie,[data-act]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .tablewrap,.strip,.gtop{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .backbtn{display:none}
-body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+/* Opened from the Home Screen, the page runs under the phone's clock and battery. This solid strip sits behind them, and
+   everything starts below it. It has to be solid: iPhones blur the top of the page when nothing solid is there. */
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#notch{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:58;pointer-events:none}
+/* iPhones can open a Home Screen page too short, leaving a band at the bottom. A page of full height makes it stretch. */
+html.grow,html.grow body{height:100vh}
 @media(max-width:700px){
   /* In a game the site header goes away so the table gets the whole screen. */
   body:has(.gscreen) .top{display:none}
   body:has(.gscreen){overscroll-behavior-y:none}
-  body:has(.gscreen) main{padding:calc(6px + env(safe-area-inset-top)) 8px calc(10px + env(safe-area-inset-bottom))}
+  body:has(.gscreen) main{padding:6px 8px calc(10px + env(safe-area-inset-bottom))}
   .backbtn{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:0 10px;font-size:22px;line-height:1}
   .gtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
   .gt-left{gap:8px;flex-wrap:nowrap}
@@ -489,5 +496,30 @@ body:has(.gscreen) .testbar#testing{display:none}
   .gmain:has(.strip.many .pchip:nth-child(6)) .tablewrap{height:calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 }
 .alertrow{display:flex;gap:14px;align-items:center;justify-content:space-between;margin-top:16px;padding:12px 14px;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:12px}
+.alertrow button{flex:none;white-space:nowrap}
 .alertrow .note{display:block;margin:2px 0 0}
 .steps{margin:12px 0 0;padding-left:1.3em;text-align:left}.steps li{margin:6px 0}
+
+/* A game on a phone, upright or on its side: one screen, nothing to scroll. The table takes whatever the rest leaves. */
+@media(max-width:700px),(max-height:500px) and (pointer:coarse){
+  html:has(.gscreen){overflow:hidden;overscroll-behavior:none}
+  body:has(.gscreen){display:flex;flex-direction:column;height:100dvh;overflow:hidden;overscroll-behavior:none}
+  body:has(.gscreen) .top{display:none}
+  body:has(.gscreen) main{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
+  .gscreen{flex:1;min-height:0;display:flex;flex-direction:column}
+  .gbody{flex:1;min-height:0;display:flex;align-items:stretch}
+  .gmain{flex:1;display:flex;flex-direction:column}
+  .gmain .tablewrap,.gmain:has(.strip.many .pchip:nth-child(6)) .tablewrap{flex:1;height:auto;min-height:0;max-height:none}
+  .gtop,.gmain{touch-action:none}
+  .modal{max-height:100%;overflow-y:auto;touch-action:pan-y}
+  /* Blurring what's behind these while dice move makes a phone drop frames. */
+  .modal,.pill,.robar,.splash{backdrop-filter:none}
+}
+@media(max-height:500px) and (pointer:coarse){
+  .backbtn{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:0 10px;font-size:22px;line-height:1}
+  .gtop{display:flex;flex-wrap:nowrap;margin-bottom:4px}
+  .strip{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x;padding:0 0 4px;gap:6px}
+  .pchip{flex:none;min-width:92px;padding:3px 9px}.pchip b{font-size:18px}
+  .streak{flex:none;align-self:center;padding:0 8px;font-size:12px}
+  .modal{padding:12px 16px}
+}
