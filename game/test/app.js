@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.12';
-import * as alerts from './alerts.js?v=0.12';
+import {connect, env} from './net.js?v=0.13';
+import * as alerts from './alerts.js?v=0.13';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -648,7 +648,7 @@ function scoreboardView(g) {
     return `<li class="${up ? 'up' : ''}"><span><span class="nm">${esc(s.name)}</span>${T.controls(s, W()) ? ' <i class="me" title="Plays on this device"></i>' : ''}${up ? ' <span class="tag live">up now</span>' : nx ? ' <span class="tag">next</span>' : ''}<small>${l ? `Last: ${tname(g, l)} ${l.result === 'bushed' ? '· instant win' : T.fmt(l.score)}` : 'No turns yet'}${rank[p] > 1 ? ` · ${tot[p] - lead} behind` : n > 1 ? ' · leading' : ''}</small></span><span class="sc"><span class="place">${ord(rank[p])}</span><span class="tot">${T.fmt(tot[p])}</span></span></li>`; }).join('');
   h += '</ol>';
   h += `<button class="wide" style="margin-top:10px" data-act="board" aria-expanded="${boardOpen}">${boardOpen ? 'Hide score sheet' : 'Score sheet and game stats'}</button>`;
-  if (boardOpen) h += `<div style="margin-top:14px">${sheetView(g)}${gameStats(g)}</div>`;
+  if (boardOpen) h += `<div class="sheetbox">${sheetView(g)}${gameStats(g)}</div>`;
   return h;
 }
 function logView(g) {
@@ -962,7 +962,7 @@ function decideModal(g) {
   return `<div class="modal review good"><div class="kicker">${nm}</div><h3 style="color:var(--good)">${esc(NM(g).f93)} in ${c.decide}s!</h3><p class="mdetail">Keep the safe 0, or throw the ${n} extras at once. Any repeat scores minus their total; all different scores plus.</p>${can ? `<div class="acts"><button class="btn" data-act="keep">Keep the 0</button><button class="btn primary" data-act="gamble">${NM(g).gamble === 'gamble' ? 'Gamble' : esc(NM(g).gamble) + ':'} ${n} dice</button></div>` : `<p class="note pulse">${nm} is deciding…</p>`}</div>`;
 }
 function side(g) {
-  return `<div class="sidehead"><h2>Scoreboard</h2><button class="ghost closebtn" data-act="side">Close</button></div>${scoreboardView(g)}<h2 style="margin-top:24px">Game log</h2>${logView(g)}`;
+  return `<div class="sidehead"><h2>Scoreboard</h2><button class="ghost closebtn" data-act="side">Close</button></div>${scoreboardView(g)}<section class="sidelog"><h2>Game log</h2>${logView(g)}</section>`;
 }
 
 /* ---------- admin ---------- */

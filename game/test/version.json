@@ -1,6 +1,13 @@
 {
-  "version": "0.12",
+  "version": "0.13",
   "changes": [
+    {
+      "version": "0.13",
+      "notes": [
+        "On computers the whole game now fits the window: no page scroll bar, and the score sheet and game stats open in a wider panel instead of scrolling sideways.",
+        "The game log shows the newest entries that fit. Scroll over it with the mouse wheel to see older ones."
+      ]
+    },
     {
       "version": "0.12",
       "notes": [

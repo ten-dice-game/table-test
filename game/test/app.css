@@ -537,3 +537,51 @@ body:has(.gscreen) .testbar#testing{display:none}
 small.ver,span.ver{font:500 12px/1 Inter,system-ui,sans-serif;color:var(--mute);letter-spacing:.02em}
 .tablewrap .ver{position:absolute;right:22px;top:19px;font-size:10.5px;color:rgba(255,255,255,.5);pointer-events:none;z-index:1}
 @media(max-width:700px),(max-height:500px) and (pointer:coarse){.tablewrap .ver{right:16px;top:13px}}
+.sidelog{margin-top:24px}
+.sheetbox{margin-top:14px}
+/* Computers and TVs: a game fills the window exactly, so the page never scrolls. The log shows the newest entries that fit; the wheel still goes back further.
+   Opening the score sheet makes the panel as wide as the sheet needs, in place of the player list and the log. The Admin test table has more below it and scrolls as before. */
+@media(min-width:960px) and (min-height:600px){
+  body:has(.gscreen):not(:has(#g-test > *)){display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+  body:has(.gscreen):not(:has(#g-test > *)) main{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding-bottom:16px}
+  body:not(:has(#g-test > *)) .gscreen{flex:1;min-height:0;display:flex;flex-direction:column}
+  body:not(:has(#g-test > *)) .gbody{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr)}
+  body:not(:has(#g-test > *)) .gmain{display:flex;flex-direction:column;min-height:0}
+  body:not(:has(#g-test > *)) .tablewrap{flex:1;height:auto;min-height:0;max-height:none}
+  body:not(:has(#g-test > *)) .gside{position:relative;top:0;max-height:none}
+  .gside{display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .gside > *{flex:none}
+  .gside .sidelog{flex:1 1 0;min-height:110px;display:flex;flex-direction:column;margin-top:18px}
+  .gside .sidelog .log{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent);mask-image:linear-gradient(#000 calc(100% - 34px),transparent);padding-bottom:26px}
+  .gside .board-list:has(li:nth-child(6)) li{padding-top:4px;padding-bottom:4px}
+  .gbody:has(.sheetbox){grid-template-columns:minmax(440px,1fr) fit-content(56%)}
+  .gside:has(.sheetbox) .board-list,.gside:has(.sheetbox) .sidelog{display:none}
+  .sheetbox th,.sheetbox td{padding:5px 8px}
+  .sheetbox td .s{font-size:17px}
+  .sheetbox td small{display:inline;margin-left:5px}
+  .sheetbox > .scroll:first-child:has(th:nth-child(6)) td{padding:1px 6px;line-height:1.12}
+  .sheetbox > .scroll:first-child:has(th:nth-child(6)) ~ .scroll td{padding:3px 8px}
+  .sheetbox > .scroll:first-child:has(th:nth-child(6)) td small{display:block;margin:0;font-size:10.5px}
+  .sheetbox > .scroll:first-child:has(th:nth-child(6)) th{font-size:13px;padding:5px 6px}
+  .sheetbox > .scroll:last-child th{white-space:normal;font-size:13px;line-height:1.15}
+}
+@media(min-width:960px) and (min-height:600px){
+  .gside:has(.sheetbox) > button.wide{position:absolute;top:12px;right:16px;width:auto;min-height:34px;padding:3px 12px;font-size:13.5px;margin:0 !important}
+  .gside:has(.sheetbox) .sheetbox{margin-top:12px}
+  .sheetbox tfoot .s{font-size:19px}
+}
+@media(min-width:960px) and (min-height:600px) and (max-height:900px){ /* laptops */
+  .gside{padding:12px 16px}
+  .gside .sidelog{margin-top:12px;min-height:96px}
+  .gside .board-list li{padding-top:6px;padding-bottom:6px}
+  .gside .board-list:has(li:nth-child(6)) li{padding-top:1px;padding-bottom:1px}
+  .gside .board-list:has(li:nth-child(6)) .nm,.gside .board-list:has(li:nth-child(6)) small{line-height:1.25}
+  .sheetbox th,.sheetbox td{padding:2px 8px;line-height:1.25}
+  .sheetbox td .s,.sheetbox tfoot .s{font-size:15.5px}
+  .sheetbox h3{font-size:16px !important;margin:8px 0 2px !important}
+  .sheetbox > .scroll:first-child:has(th:nth-child(6)) td{padding:1px 6px;line-height:1.05}
+  .sheetbox > .scroll:first-child:has(th:nth-child(6)) ~ .scroll td{padding:1px 8px}
+}
+@media(min-width:960px) and (min-height:600px) and (max-height:700px){
+  .sheetbox th,.sheetbox td,.sheetbox > .scroll:first-child:has(th:nth-child(6)) ~ .scroll td{padding-top:1px;padding-bottom:1px;line-height:1.2}
+}
