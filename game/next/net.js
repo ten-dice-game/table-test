@@ -1,5 +1,5 @@
 // Everything that talks to Firebase: signing in, live tables, saving moves, and the finished-games archive.
-import { firebaseConfig } from './config.js?v=1.1.2';
+import { firebaseConfig } from './config.js?v=1.1.3';
 const SIDE = (/\/(test|next)\/[^/]*$/.exec(new URL(import.meta.url).pathname) || [])[1]; // test: the test version. next: the preview of new features. Each has its own practice games.
 const FB = new URL(SIDE ? '../vendor/firebase-13.5.1/' : './vendor/firebase-13.5.1/', import.meta.url).href;
 export const env = SIDE || 'live';
@@ -46,7 +46,7 @@ class Net {
   constructor(A, D, auth, db) {
     Object.assign(this, { A, D, auth, db, tab: tabId(), online: false, offset: 0, onOnline: () => {} });
     D.onValue(D.ref(db, '.info/serverTimeOffset'), s => { this.offset = s.val() || 0; });
-    D.onValue(D.ref(db, '.info/connected'), s => { this.online = s.val() === true; this.reactAt = null; if (this.online && this.table) this.announce(); this.onOnline(this.online); });
+    D.onValue(D.ref(db, '.info/connected'), s => { this.online = s.val() === true; this.reactAt = null; if (this.online && this.table) this.announce(); if (this.online) this.markOnline(true); this.onOnline(this.online); });
     setInterval(() => { if (document.visibilityState === 'visible') this.checkLine(); }, 5000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') { this.hiddenAt = Date.now(); return; }
@@ -174,6 +174,17 @@ class Net {
     return D.onValue(D.query(this.ref('games'), D.orderByChild('fin'), D.startAt(from)), s => {
       s.forEach(c => { const x = { k: env + c.key, env, id: c.key, rec: c.val() }; games.set(c.key, x); if (box) box.put(x); }); emit();
     }, () => {});
+  }
+
+  /* ---------- who is online ----------
+     state: {i: player id, n: name, w: what they're doing, g: table, h: true while the page is in the background}, or null for nobody. */
+  here(state) { this.me = state; if (this.online) this.markOnline(false); }
+  markOnline(fresh) {
+    const old = this.onMark;
+    if (!this.me) { this.onMark = null; if (old) this.D.remove(old).catch(() => {}); return; }
+    // A new mark for every connection, for the same reason as in announce().
+    if (fresh || !old) { this.onMark = this.ref(`online/${this.uid}/${hex(8)}`); this.D.onDisconnect(this.onMark).remove().catch(() => {}); }
+    this.D.set(this.onMark, { ...this.me, at: this.stamp }).then(() => { if (old && old !== this.onMark) return this.D.remove(old); }).catch(() => {});
   }
 
   /* ---------- live reactions ---------- */

@@ -1,6 +1,6 @@
-import {connect, env} from './net.js?v=1.1.2';
-import * as alerts from './alerts.js?v=1.1.2';
-import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.2';
+import {connect, env} from './net.js?v=1.1.3';
+import * as alerts from './alerts.js?v=1.1.3';
+import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.3';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -36,7 +36,7 @@ let boardOpen = store.get('td-board') === '1', hubSeats = {}, hubUnsubs = {}, of
 const face = n => `<rect x="2" y="2" width="36" height="36" rx="8"/>${n ? PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6"/>`).join('') : ''}`;
 // Roll animations keyed by die, so a re-render mid-roll picks up where it left off instead of restarting.
 const tumbles = new Map(), ROLL_MS = 950;
-function tumbleFor(k, ms = ROLL_MS) { const at = (ms * 0.6 + Math.random() * 60) / 1000, t = performance.now(); if (window.TDSound) TDSound.land(0.8, at); if (window.TDBuzz) [[0, .8], [.16, .34], [.26, .14]].forEach(([d, s]) => TDBuzz.hit(s, t + (at + d) * 1000)); tumbles.set(k, {start: Date.now(), end: Date.now() + ms, phi: Math.random() * 360 | 0, a0: -360 * (2 + (Math.random() * 2 | 0)), dx: (Math.random() - .5) * 30 | 0}); }
+function tumbleFor(k, ms = ROLL_MS) { if (window.TDSound) TDSound.land(0.8, (ms * 0.6 + Math.random() * 60) / 1000); tumbles.set(k, {start: Date.now(), end: Date.now() + ms, phi: Math.random() * 360 | 0, a0: -360 * (2 + (Math.random() * 2 | 0)), dx: (Math.random() - .5) * 30 | 0}); }
 function die(n, cls = '') { return `<svg class="die ${cls}" viewBox="0 0 40 40" aria-hidden="true">${face(n)}</svg>`; }
 // A real cube that rolls and lands on n.
 function die3(n, tk) {
@@ -59,6 +59,12 @@ function splash(title, sub = '', em = '', delay = 0, dice = null) {
   }, delay);
 }
 const fxDone = new Set();
+// Coming back after the page was hidden or the signal was lost: show where the game is now, without replaying what was missed.
+let quietUntil = 0, hides = 0, hidAt = 0, offAt = 0;
+const quiet = () => Date.now() < quietUntil;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hides++; hidAt = Date.now(); } else if (hidAt && Date.now() - hidAt > 4000) quietUntil = Date.now() + 4000; });
+function lineChanged(up) { const t = Date.now(); if (!up) offAt = offAt || t; else { if (quiet() || (offAt && t - offAt > 4000)) quietUntil = t + 2500; offAt = 0; } }
+function whenSeen(fn) { const h = hides; if (!document.hidden && !quiet()) whenIdle(() => { if (h === hides) fn(); }); }
 function whenIdle(fn, n = 0) { setTimeout(() => { if (n < 80 && dt && dt.busy()) whenIdle(fn, n + 1); else fn(); }, n ? 120 : 60); }
 // The −24 run: Original tables play the private pack's artwork, Generic tables a quieter gold sweep.
 function twinFx(g) {
@@ -100,9 +106,9 @@ function chalkFx() {
 function notice(prev, g) {
   if (!prev || prev.id !== g.id) return;
   const t = g.turns[g.turns.length - 1], k = g.id + ':' + g.turns.length;
-  if (g.turns.length > prev.turns.length && t && t.result === 'twin' && !fxDone.has(k)) { fxDone.add(k); whenIdle(() => twinFx(g)); }
-  if (g.turns.length > prev.turns.length && chalky(g, t) && !fxDone.has(k)) { fxDone.add(k); whenIdle(() => { chalkFx(); if (window.TDSound) TDSound.clip('chalk', .9); }); }
-  if (g.turns.length > prev.turns.length && t && t.result === 'bushed' && skinOf(g) === 'original' && !fxDone.has(k)) { fxDone.add(k); whenIdle(() => { if (window.TDSound) TDSound.clip('bush', 1); }); }
+  if (g.turns.length > prev.turns.length && t && t.result === 'twin' && !fxDone.has(k)) { fxDone.add(k); whenSeen(() => twinFx(g)); }
+  if (g.turns.length > prev.turns.length && chalky(g, t) && !fxDone.has(k)) { fxDone.add(k); whenSeen(() => { chalkFx(); if (window.TDSound) TDSound.clip('chalk', .9); }); }
+  if (g.turns.length > prev.turns.length && t && t.result === 'bushed' && skinOf(g) === 'original' && !fxDone.has(k)) { fxDone.add(k); whenSeen(() => { if (window.TDSound) TDSound.clip('bush', 1); }); }
   if ((g.undos || []).length > (prev.undos || []).length) splash('Undo', 'The host took back the last turn');
 }
 
@@ -210,11 +216,47 @@ function openTable(id) {
     rollDocs = rows(v).map(x => ({...x, d: [...x.d].map(Number), at: new Date(x.at).toISOString()}));
     // Someone else's roll: let it roll on this screen too instead of just appearing.
     let fresh = false;
-    if (!first) rollDocs.forEach(x => { if (!prev.has(`${x.key}-${x.r}-${x.id}`) && x.by !== net.tab) { fresh = true; (x.d || []).forEach((_, i) => tumbleFor(`rd-${x.key}-${x.r}-${x.id}-${i}`)); } });
+    if (!first && !quiet()) rollDocs.forEach(x => { if (!prev.has(`${x.key}-${x.r}-${x.id}`) && x.by !== net.tab) { fresh = true; (x.d || []).forEach((_, i) => tumbleFor(`rd-${x.key}-${x.r}-${x.id}-${i}`)); } });
     render();
     if (fresh) setTimeout(() => { afterRolls(); render(); }, ROLL_MS + 60); else afterRolls();
   }));
 }
+/* ---------- who is online ---------- */
+let onlineAll = {}, onlineSent = '';
+const DOING = {free: 'Free', wait: 'At a table', play: 'In a game', watch: 'Watching', over: 'Just finished'};
+// Tells the others what this screen is doing. Only when it changes, so it costs next to nothing.
+function tellOnline() {
+  if (!net) return; let me = null;
+  if (ident && member && ident.kind !== 'tv' && net.uid) {
+    const g = view === 'table' && gid && !TEST ? G : null;
+    const w = !g || !(g.status === 'lobby' || GAME_ST.includes(g.status)) ? 'free' : g.status === 'lobby' ? (lobbySeats().some(s => s.id === myId()) ? 'wait' : 'watch') : !(g.seats || []).some(s => s.id === myId()) ? 'watch' : g.status === 'over' ? 'over' : 'play';
+    me = {i: myId(), n: ident.name, w}; if (w !== 'free') me.g = g.id; if (document.hidden) me.h = true;
+  }
+  const k = JSON.stringify(me); if (k === onlineSent) return; onlineSent = k; net.here(me);
+}
+document.addEventListener('visibilitychange', tellOnline);
+// One entry per person. With several screens open, the one in front of them wins, then the one at a table, then the newest.
+function whoIsOn() {
+  const by = {}, score = r => (r.h ? 0 : 4) + (r.w === 'free' ? 0 : 2);
+  for (const tabs of Object.values(onlineAll)) for (const r of Object.values(tabs || {})) {
+    if (!r || !r.i || !r.n || r.i === myId() || clock() - r.at > 24 * 36e5) continue;
+    const o = by[r.i]; if (!o || score(r) > score(o) || (score(r) === score(o) && r.at > o.at)) by[r.i] = r;
+  }
+  return Object.values(by).sort((a, b) => !!a.h - !!b.h || a.n.localeCompare(b.n));
+}
+function avatar(r) {
+  let n = 0; for (const c of r.i) n = (n * 31 + c.charCodeAt(0)) % 360;
+  const l = r.n.trim().split(/\s+/).slice(0, 2).map(x => [...x][0] || '').join('').toUpperCase();
+  return `<span class="av" style="--hue:${n}" aria-hidden="true">${esc(l)}<i class="${r.h ? 'away' : r.w === 'free' ? 'free' : 'busy'}"></i></span>`;
+}
+// link: tapping someone who is at a table opens that table.
+function onlineRow(list, link) {
+  return `<div class="onrow">${list.map(r => {
+    const at = link && r.w !== 'free' && /^[a-z0-9]{5}$/.test(r.g || ''), text = `${avatar(r)}<b>${esc(r.n)}</b><small>${r.h ? 'Away' : DOING[r.w] || ''}${r.g && r.w !== 'free' ? `<br>${esc(String(r.g).toUpperCase())}` : ''}</small>`;
+    return at ? `<button class="onp" data-act="open" data-v="${esc(r.g)}" aria-label="${esc(`${r.n}: ${r.h ? 'Away' : DOING[r.w]}, open table ${r.g.toUpperCase()}`)}">${text}</button>` : `<span class="onp">${text}</span>`;
+  }).join('')}</div>`;
+}
+const onlinePanel = () => { const l = whoIsOn(); return `<section class="online"><h3>Who’s on${l.length ? ` <span class="tag">${l.length}</span>` : ''}</h3>${l.length ? onlineRow(l, true) : '<p class="empty">Nobody else has 10 Dice open right now.</p>'}</section>`; };
 /* ---------- live reactions ---------- */
 const rx = reactions({
   send: e => { if (gid && !TEST && net.online) net.react(gid, e); }, // with no signal they only show here; sending them later would make no sense
@@ -240,6 +282,7 @@ const seatedHere = g => g.seats.some(s => T.controls(s, W()));
 const nameOfDev = (g, u) => (g.seats.find(s => s.ctl === u && (s.uid === u || !s.guest)) || g.seats.find(s => s.ctl === u) || {}).name || '?';
 const hostAway = g => !T.isHost(g, W()) && !isHere(g.host) && awaySince && Date.now() - awaySince >= AWAY_MS;
 function applyG(d) {
+  if (quiet() && net.online) setTimeout(() => { quietUntil = 0; }, 50); // this is the catching up; anything after it is live again
   if (!d) { G = null; return render(); }
   if (writing || ops.length) return; // our own save is in flight; flush() picks up the newest version right after
   if (G && G.id === d.id && d.v === G.v) return;
@@ -373,6 +416,12 @@ dlg.addEventListener('click', ev => { const b = ev.target.closest('[data-ask]');
 const COUNTS = 'Nobody wins, but every turn played still counts in the odds and in each player’s stats.';
 const names = l => l.map(esc).join(l.length === 2 ? ' and ' : ', ');
 function askEnd(g) { askUser('End this game for everyone?', '', [['End the game', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame(), 'primary']], 'Keep playing'); }
+// Test version only: three sounds to compare on a real phone, and what the sound engine says about itself.
+function soundCheck() {
+  const S = window.TDSound; if (!S) return; if (!S.isOn()) S.setOn(true); const r = S.report(), top = parseInt(getComputedStyle(document.body).paddingTop) || 0;
+  askUser('Sound check', `Tap each one and listen.<br><span class="note">Version ${esc(document.documentElement.dataset.version)} · engine ${esc(r.engine)}${r.moving ? '' : ', stuck'} · clock ${r.clock.toFixed(1)} · mode ${esc(r.mode)} · Home Screen ${navigator.standalone ? 'yes' : 'no'} · top ${top} · ${innerWidth}×${innerHeight} of ${screen.width}×${screen.height}</span>`,
+    [['A: turn chime', '', () => { S.ding(); setTimeout(soundCheck, 1200); }, 'primary'], ['B: dice', '', () => { S.land(); setTimeout(soundCheck, 1200); }, 'primary'], ['C: the other way', '', () => { S.mediaDing().catch(() => {}); setTimeout(soundCheck, 1200); }, 'primary']], 'Done');
+}
 async function endGame() { if (await commit(g => T.endEarly(g, ident.name))) go('#tables'); }
 // Who takes over when the host goes: whoever sat down first, out of the people who have the table open now.
 function nextHost(g) {
@@ -409,7 +458,7 @@ function askLeave() {
     ...(host ? [['End the game for everyone', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame()]] : [])], 'Stay');
 }
 function render() {
-  renderWho();
+  renderWho(); tellOnline();
   if (window.TDSound && !(gid && G && G.status !== 'lobby' && view !== 'admin')) TDSound.heart(false);
   document.body.classList.toggle('skin-generic', !!(gid && G && view !== 'admin' && skinOf(G) === 'generic'));
   document.body.classList.toggle('skin-original', !!(gid && G && view !== 'admin' && skinOf(G) === 'original'));
@@ -477,7 +526,7 @@ async function switchAlerts() {
 function hubView() {
   const tv = ident.kind === 'tv', open = openGames.filter(g => g.status === 'lobby' && lastActive(g) > clock() - 6 * 36e5), inplay = openGames.filter(g => ['playing', 'rolloff', 'tiebreak'].includes(g.status) && recent(g, 12));
   ensureHubSubs(open.map(g => g.id));
-  let h = `<section class="hub"><h2>Pick a table</h2><p class="sub">Start your own table, or join one a friend opened. Once a game launches, nobody new can sit down, but its players can leave and rejoin, and anyone can watch.</p>
+  let h = `${onlinePanel()}<section class="hub"><h2>Pick a table</h2><p class="sub">Start your own table, or join one a friend opened. Once a game launches, nobody new can sit down, but its players can leave and rejoin, and anyone can watch.</p>
   <div class="grid2"><section class="panel"><h3>Start a new table</h3><p class="sub">You’ll be the host: friends join from this list, you set who goes first, then you launch the game.</p><button class="primary wide" data-act="create" ${tv ? 'disabled' : ''}>Start a new table</button></section><section>
   <h3>Open tables · waiting for players</h3><div class="tables">`;
   h += !gamesLoaded ? '<p class="empty pulse">Looking for tables…</p>' : open.length ? open.map(g => {
@@ -537,6 +586,7 @@ function lobbyView(g) {
   h += ss.map((s, i) => `<li><span><span class="nm">${i + 1}. ${esc(s.name)}${s.id === myId() ? ' (you)' : ''}</span><small>${s.kind === 'guest' || s.guest ? 'Guest' : 'Google account'}${s.ctl === dev ? ' · plays on this device' : ''}${s.id === (ss.find(x => x.ctl === g.hostDev) || {}).id ? ' · host' : ''}</small></span><span class="row">${host ? `<button class="small" data-act="up" data-v="${i}" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.name)} up">Up</button><button class="small" data-act="down" data-v="${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.name)} down">Down</button>` : ''}${canSeat(s) && s.id !== myId() ? `<button class="small" data-act="unseat" data-v="${esc(s.id)}">Remove</button>` : ''}</span></li>`).join('') || '<li><span class="empty">Nobody seated yet.</span></li>';
   h += `</ul><div class="row">${meIn ? '<button data-act="leave">Leave the table</button>' : ident.kind === 'tv' ? '' : `<button class="primary" data-act="join">Join as ${esc(ident.name)}</button>`}${meIn || host ? `<button data-act="couch">${couchOpen ? 'Cancel' : 'Add a couch player'}</button>` : ''}</div>`;
   if (couchOpen) h += `<form data-form="gcouch" class="panel" style="margin-top:10px;background:var(--bg)"><h3 style="font-size:19px">Add a couch player</h3><p class="note" style="margin-top:0">Someone without their own device. They take their turns on this device. Same name (and PIN) as last time keeps their stats together.</p><label for="cg-name">Their name</label><input id="cg-name" maxlength="20"><label for="cg-pin">PIN <span class="note">(optional)</span></label><input id="cg-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"><button class="primary" style="margin-top:10px" type="submit">Add to the table</button>${gflow && gflow.purpose === 'couch' ? sugView() : ''}</form>`;
+  const around = whoIsOn().filter(r => r.g !== g.id); if (around.length) h += `<div class="around"><p class="note">Also has 10 Dice open:</p>${onlineRow(around, false)}</div>`;
   h += `</section><section><h3>2. Who goes first</h3><div class="seg" role="group" aria-label="How to decide who goes first"><button class="${mode === 'roll' ? 'on' : ''}" data-act="mode" data-v="roll" ${host ? '' : 'disabled'}>Roll for it</button><button class="${mode === 'choose' ? 'on' : ''}" data-act="mode" data-v="choose" ${host ? '' : 'disabled'}>We’ll choose</button></div>`;
   if (mode === 'choose') h += `<p class="note">The list above is the turn order: <b>${esc(ss[0] ? ss[0].name : '…')}</b> goes first, then down the list.${host ? ' Use Up/Down to change it.' : ''}</p>`;
   else {
@@ -713,7 +763,7 @@ function renderGame() {
     if (dt) { dt.destroy(); dt = null; }
     app.__key = ''; app.__h = '';
     app.innerHTML = `<div class="gscreen skin-${skinOf(g)}" data-gid="${esc(g.id)}"><div id="g-top" class="gtop"></div><div id="g-err"></div><div class="gbody"><div class="gmain"><div id="g-strip" class="strip"></div><div class="tablewrap"><div id="felt"></div><div id="g-pill" class="pill"></div><div id="g-robar" class="robar" role="status"></div><div id="g-modal" class="mlayer"></div></div></div><aside id="g-side" class="gside" aria-label="Scoreboard and game log"></aside></div><div id="g-test"></div></div>`;
-    dt = DiceTable($('felt'), {onPick: f => act('move', String(f)), onIdle: () => paintGame(), canDrag: () => TEST, onDrop: (from, to) => { FORCE.length = 0; FORCE.push(to); act('move', String(from)); FORCE.length = 0; }});
+    dt = DiceTable($('felt'), {onPick: f => act('move', String(f)), onIdle: () => paintGame(), instant: quiet, canDrag: () => TEST, onDrop: (from, to) => { FORCE.length = 0; FORCE.push(to); act('move', String(from)); FORCE.length = 0; }});
   }
   dt.show(tableState(g));
   paintGame();
@@ -728,7 +778,7 @@ function cues(g, m) {
   const seat = g.seats[g.turnIdx];
   if (g.status === 'playing' && seat && T.controls(seat, W()) && m && m.includes('modal next') && !g.cur) {
     const k = g.id + ':' + g.turns.length + ':' + (g.undos || []).length;
-    if (!dinged.has(k)) { dinged.add(k); S.ding(); }
+    if (!dinged.has(k)) { dinged.add(k); S.ding(() => !!G && G.id + ':' + G.turns.length + ':' + (G.undos || []).length === k && !G.cur); }
   }
   const c = contest(g);
   S.heart(!!c, c && c.last ? 76 : 62);
@@ -878,7 +928,7 @@ function topBar(g) {
   const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = Math.min(g.round, T.ROUNDS);
   const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${g.status === 'over' || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
   return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${g.status === 'over' ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
-  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${window.TDBuzz && TDBuzz.can ? `<button data-act="buzz">${TDBuzz.isOn() ? 'Turn vibration off' : 'Turn vibration on'}</button>` : ''}${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
+  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
 }
 function strip(g) {
   const t = T.totals(g), st = T.standings(g), rank = {}, n = g.seats.length; st.forEach((x, k) => { rank[x.p] = k + 1; });
@@ -1004,7 +1054,7 @@ function copy(text, what) { try { navigator.clipboard.writeText(text).then(() =>
 
 /* ---------- actions ---------- */
 async function act(a, v) {
-  if (['roll10', 'move', 'gamble', 'roll-all', 'reroll'].includes(a)) rumbleSoon();
+  if (['roll10', 'move', 'gamble', 'roll-all', 'reroll'].includes(a)) { quietUntil = 0; rumbleSoon(); }
   if (!['menu', 'undo', 'close'].includes(a)) menuOpen = false;
   if (a !== 'gpick' && a !== 'gnew') msg = '';
   switch (a) {
@@ -1072,7 +1122,7 @@ async function act(a, v) {
     case 'tjump': if (busy || (dt && dt.busy())) return; G = testJump(v); testOpen = false; dinged.clear(); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render();
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
     case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();
-    case 'buzz': TDBuzz.setOn(!TDBuzz.isOn()); return paintGame();
+    case 'soundcheck': return soundCheck();
     case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return paintGame();
     case 'ro-ok': return commit(g => T.ackRolloff(g, dev, tableDevs(g)));
     case 'ro-force': return commit(g => !!g.roShow && clock() - (Date.parse(g.roShow.at) || 0) >= T.PASS_ANYONE_MS && T.ackRolloff(g));
@@ -1206,7 +1256,6 @@ window.addEventListener('gamepadconnected', ev => {
 if (pads().length && !padLoop) padLoop = requestAnimationFrame(padTick);
 // A small rumble when your own dice land (only if a controller is in use).
 function rumbleSoon() {
-  if (window.TDBuzz) TDBuzz.arm(); // the ticks themselves are timed with the dice, in table.js
   const gp = lastPad; if (!gp || !gp.vibrationActuator || !gp.connected) return;
   setTimeout(() => whenIdle(() => { try { gp.vibrationActuator.playEffect('dual-rumble', {duration: 140, strongMagnitude: .25, weakMagnitude: .55}); } catch (e) {} }), 200);
 }
@@ -1294,6 +1343,7 @@ function start() {
     if (was !== canAdmin) { if (!canAdmin && (view === 'admin' || TEST)) location.hash = '#tables'; if (ident) route(); } else if (view === 'admin') render();
   });
   canAdmin = isOwner; w('people', v => { people = v; }); w('old', v => { oldPlayers = v; }); w('links', v => { links = v; }); w('profiles', setProfiles);
+  net.watch('online', v => { onlineAll = v || {}; if (view === 'table' && G && G.status === 'lobby') render(); else redraw(); });
   net.archive(l => { done = l; merge(); });
   // The pack is kept on this device and only downloaded again when it changes.
   try { usePack(JSON.parse(saved('pack') || 'null')); } catch (e) {}
@@ -1306,7 +1356,7 @@ window.__net = () => net; // used by the tests
   const slow = setTimeout(() => { if (!ready) { ready = true; gate = 'offline'; offline = 'Check your connection; this page keeps trying.'; render(); } }, 12000);
   try {
     net = await connect({emulator: local}); T.setClock(() => net.now()); await net.ready();
-    net.onOnline = () => { if (view === 'table') paintGame(); };
+    net.onOnline = up => { lineChanged(up); if (view === 'table') paintGame(); };
     if (net.uid) await begin(); else gate = inviteKey ? '' : 'invite';
     if (gate === 'offline') gate = '';
   } catch (e) { console.warn(e); gate = 'offline'; offline = 'The game server didn’t answer. Check your connection and try again.'; }
