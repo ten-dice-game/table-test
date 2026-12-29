@@ -1,5 +1,5 @@
 // Everything that talks to Firebase: signing in, live tables, saving moves, and the finished-games archive.
-import { firebaseConfig } from './config.js?v=0.10';
+import { firebaseConfig } from './config.js?v=0.11';
 const SIDE = (/\/(test|next)\/[^/]*$/.exec(new URL(import.meta.url).pathname) || [])[1]; // test: the test version. next: the preview of new features. Each has its own practice games.
 const FB = new URL(SIDE ? '../vendor/firebase-13.5.1/' : './vendor/firebase-13.5.1/', import.meta.url).href;
 export const env = SIDE || 'live';
@@ -20,6 +20,7 @@ export function encode(g, { by, tag, now }) {
   core.tags = (g.tags || []).filter(t => t !== tag).concat(tag).slice(-8); // lets a device recognise its own save after a dropped signal
   const s = g.status === 'playing' && !g.awaitPass && !g.roShow ? g.seats[g.turnIdx] : null, live = OPEN.includes(g.status);
   const rec = { at: now, by, host: g.host, status: g.status, core: JSON.stringify(core), open: live || null, fin: live ? null : now,
+    orig: (g.skin === 'original' && g.origBy) || null, // who switched this table to Original. The database checks that they may.
     turnUid: (s && s.ctl) || null, turnPid: (s && s.pid) || null };
   for (const [k, name] of Object.entries(LISTS)) rec[k] = (g[name] || []).map(x => JSON.stringify(x));
   return rec;
@@ -77,9 +78,11 @@ class Net {
   }
   async anon() { if (!this.uid) await this.A.signInAnonymously(this.auth); }
   signOut() { return this.A.signOut(this.auth); }
-  // Shows the private invite to the database, which then lets this sign-in see the games. Remembered on their side.
+  // Anyone can come in, with the key 'open'. Keys from old invite links work too, and mean the same. Remembered on their side.
   async enter(key, { own, tv } = {}) {
     const mine = (await this.get(`members/${this.uid}`)) || {};
+    if (key === 'open' && mine.key) key = mine.key;
+    if (mine.tv) tv = true; // a TV stays a TV until it signs out
     if (key && (mine.key !== key || (own && mine.own !== own) || !!mine.tv !== !!tv)) {
       const m = { key, at: this.stamp }; if (tv) m.tv = true; if (own && this.isGoogle) m.own = own; else if (mine.own) m.own = mine.own;
       try { await this.set(`members/${this.uid}`, m); } catch (e) { if (denied(e)) return null; throw e; }
@@ -154,6 +157,8 @@ class Net {
       return t.rec && t.rec.v > base.v ? 'stale' : 'denied';
     } finally { clearTimeout(nudge); }
   }
+  // The group's own names and artwork. People switched on in Admin can always load them; anyone else only while they're at a table that plays Original.
+  async getPack(gid) { if (gid) await this.set(`packat/${this.uid}`, gid); return this.get('pack'); }
   read(t) { return t.rec ? decode(t.id, t.rec) : null; }
   // Past games from the old version. Only the owner's import can write these, and only where no game exists yet.
   async importGame(g) {
