@@ -1,6 +1,6 @@
-import {connect, env} from './net.js?v=1.1.3';
-import * as alerts from './alerts.js?v=1.1.3';
-import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.3';
+import {connect, env} from './net.js?v=1.1.4';
+import * as alerts from './alerts.js?v=1.1.4';
+import {reactions, ICON as RX_ICON, WATCHERS_CAN_SEND} from './reactions.js?v=1.1.4';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -419,7 +419,7 @@ function askEnd(g) { askUser('End this game for everyone?', '', [['End the game'
 // Test version only: three sounds to compare on a real phone, and what the sound engine says about itself.
 function soundCheck() {
   const S = window.TDSound; if (!S) return; if (!S.isOn()) S.setOn(true); const r = S.report(), top = parseInt(getComputedStyle(document.body).paddingTop) || 0;
-  askUser('Sound check', `Tap each one and listen.<br><span class="note">Version ${esc(document.documentElement.dataset.version)} · engine ${esc(r.engine)}${r.moving ? '' : ', stuck'} · clock ${r.clock.toFixed(1)} · mode ${esc(r.mode)} · Home Screen ${navigator.standalone ? 'yes' : 'no'} · top ${top} · ${innerWidth}×${innerHeight} of ${screen.width}×${screen.height}</span>`,
+  askUser('Sound check', `Tap each one and listen.<br><span class="note">Version ${esc(document.documentElement.dataset.version)} · engine ${esc(r.engine)}${r.moving ? '' : ', stuck'} · clock ${r.clock.toFixed(1)} · delay ${r.delay} ms · engines ${r.builds} · mode ${esc(r.mode)} · Home Screen ${navigator.standalone ? 'yes' : 'no'} · top ${top} · ${innerWidth}×${innerHeight} of ${screen.width}×${screen.height}</span>`,
     [['A: turn chime', '', () => { S.ding(); setTimeout(soundCheck, 1200); }, 'primary'], ['B: dice', '', () => { S.land(); setTimeout(soundCheck, 1200); }, 'primary'], ['C: the other way', '', () => { S.mediaDing().catch(() => {}); setTimeout(soundCheck, 1200); }, 'primary']], 'Done');
 }
 async function endGame() { if (await commit(g => T.endEarly(g, ident.name))) go('#tables'); }
@@ -757,12 +757,13 @@ function tableState(g) {
   }
   return {key: g.id + ':idle:' + g.turns.length, dice: null};
 }
+const VER = 'v' + document.documentElement.dataset.version;
 function renderGame() {
   const g = G;
   if (!app.querySelector(`.gscreen[data-gid="${g.id}"].skin-${skinOf(g)}`)) {
     if (dt) { dt.destroy(); dt = null; }
     app.__key = ''; app.__h = '';
-    app.innerHTML = `<div class="gscreen skin-${skinOf(g)}" data-gid="${esc(g.id)}"><div id="g-top" class="gtop"></div><div id="g-err"></div><div class="gbody"><div class="gmain"><div id="g-strip" class="strip"></div><div class="tablewrap"><div id="felt"></div><div id="g-pill" class="pill"></div><div id="g-robar" class="robar" role="status"></div><div id="g-modal" class="mlayer"></div></div></div><aside id="g-side" class="gside" aria-label="Scoreboard and game log"></aside></div><div id="g-test"></div></div>`;
+    app.innerHTML = `<div class="gscreen skin-${skinOf(g)}" data-gid="${esc(g.id)}"><div id="g-top" class="gtop"></div><div id="g-err"></div><div class="gbody"><div class="gmain"><div id="g-strip" class="strip"></div><div class="tablewrap"><div id="felt"></div><span class="ver">${VER}</span><div id="g-pill" class="pill"></div><div id="g-robar" class="robar" role="status"></div><div id="g-modal" class="mlayer"></div></div></div><aside id="g-side" class="gside" aria-label="Scoreboard and game log"></aside></div><div id="g-test"></div></div>`;
     dt = DiceTable($('felt'), {onPick: f => act('move', String(f)), onIdle: () => paintGame(), instant: quiet, canDrag: () => TEST, onDrop: (from, to) => { FORCE.length = 0; FORCE.push(to); act('move', String(from)); FORCE.length = 0; }});
   }
   dt.show(tableState(g));
@@ -1254,7 +1255,7 @@ window.addEventListener('gamepadconnected', ev => {
   if (onGame()) splash('Controller connected', 'Stick or D-pad to choose · A to go · B to close · Y for scores');
 });
 if (pads().length && !padLoop) padLoop = requestAnimationFrame(padTick);
-// A small rumble when your own dice land (only if a controller is in use).
+// A small rumble in the controller when your own dice land (only if one is in use). Phones don't vibrate.
 function rumbleSoon() {
   const gp = lastPad; if (!gp || !gp.vibrationActuator || !gp.connected) return;
   setTimeout(() => whenIdle(() => { try { gp.vibrationActuator.playEffect('dual-rumble', {duration: 140, strongMagnitude: .25, weakMagnitude: .55}); } catch (e) {} }), 200);

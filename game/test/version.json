@@ -1,6 +1,13 @@
 {
-  "version": "0.9",
+  "version": "0.10",
   "changes": [
+    {
+      "version": "0.10",
+      "notes": [
+        "The speaker button is now on every page, so you can mute before a game starts. It’s one setting: change it anywhere and it stays that way in and out of games. The top bar also stays in view when you scroll.",
+        "Sound check no longer turns the sound back on by itself when you’ve muted it."
+      ]
+    },
     {
       "version": "0.9",
       "notes": [
