@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.5';
-import * as alerts from './alerts.js?v=0.5';
+import {connect, env} from './net.js?v=0.6';
+import * as alerts from './alerts.js?v=0.6';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -113,7 +113,7 @@ const prof = pid => profiles.find(p => p.pid === pid);
 function setIdent(x) { ident = x; store.set('td-ident-' + env, x && x.kind === 'guest' ? JSON.stringify(x) : 'null'); gflow = null; err = ''; gate = ''; if (net) { net.who = x ? x.name : ''; if (x && x.kind !== 'tv') alerts.refresh(net); } route(); }
 const sha = async (pid, pin) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('10dice:' + pid + ':' + pin)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
 function lev(a, b) { const m = a.length, n = b.length, d = Array.from({length: m + 1}, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
-const close = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); return lev(a, b) <= 2 || (a.length >= 3 && b.startsWith(a.slice(0, 3))); };
+const close = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); return lev(a, b) <= Math.min(2, Math.min(a.length, b.length) >> 1) || (a.length >= 3 && b.startsWith(a.slice(0, 3))); };
 // A PIN is checked by the database, which never shows it to anyone. Playing as a guest name on this device needs its claim.
 async function claim(p, pin) {
   try { await net.set(`claims/${uid}/${p.pid}`, p.pin ? await sha(p.pid, pin) : 'none'); return true; }
@@ -275,7 +275,7 @@ async function doFlush() {
   return ok;
 }
 async function writeSeat(s) {
-  const doc = {id: s.id, name: s.name, kind: s.kind, uid: s.uid || null, pid: s.pid || null, ctl: s.ctl, at: s.at || net.now()};
+  const doc = {id: s.id, name: s.name, kind: s.kind, uid: s.uid || null, pid: s.pid || null, ctl: s.ctl, at: s.at || net.stamp}; // the database's clock, so who sat down first doesn't depend on each phone's
   try { await net.set(`seats/${gid}/${s.id}`, doc); } catch (e) { err = PERM; } render();
 }
 async function removeSeat(id) { try { await net.set(`seats/${gid}/${id}`, null); } catch (e) { err = PERM; } render(); }

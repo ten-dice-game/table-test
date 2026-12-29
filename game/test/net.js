@@ -1,5 +1,5 @@
 // Everything that talks to Firebase: signing in, live tables, saving moves, and the finished-games archive.
-import { firebaseConfig } from './config.js?v=0.5';
+import { firebaseConfig } from './config.js?v=0.6';
 const TESTING = /\/test\/[^/]*$/.test(new URL(import.meta.url).pathname);
 const FB = new URL(TESTING ? '../vendor/firebase-13.5.1/' : './vendor/firebase-13.5.1/', import.meta.url).href;
 export const env = TESTING ? 'test' : 'live';
@@ -114,14 +114,16 @@ class Net {
       t.rec = r; cb(decode(id, r));
     }, bad);
     this.announce();
-    t.close = () => { off(); t.closed = true; if (this.table === t) this.table = null; this.D.remove(this.ref(`seen/${id}/${this.uid}/${this.tab}`)).catch(() => {}); if (t.gone) t.gone.cancel(); };
+    t.close = () => { off(); t.closed = true; if (this.table === t) this.table = null; if (t.mark) this.D.remove(t.mark).catch(() => {}); if (t.gone) t.gone.cancel(); };
     t.cb = cb; return t;
   }
   // Tells the table this screen is here, and has the database clear it if the screen vanishes.
   announce() {
     const t = this.table; if (!t || t.closed || !this.who) return;
-    const r = this.ref(`seen/${t.id}/${this.uid}/${this.tab}`);
-    t.gone = this.D.onDisconnect(r); t.gone.remove().catch(() => {}); this.D.set(r, { n: this.who, at: this.stamp }).catch(() => {});
+    // Every connection gets its own mark. The database clears a mark when its connection dies, which can be a minute late, and that must not wipe the new one.
+    const old = t.mark, r = t.mark = this.ref(`seen/${t.id}/${this.uid}/${hex(8)}`);
+    t.gone = this.D.onDisconnect(r); t.gone.remove().catch(() => {});
+    this.D.set(r, { n: this.who, at: this.stamp }).then(() => old && this.D.remove(old)).catch(() => {});
   }
   tagOf(r) { try { return JSON.parse(r.core).tags.at(-1); } catch (e) { return null; } }
   has(r, tag) { try { return JSON.parse(r.core).tags.includes(tag); } catch (e) { return false; } }

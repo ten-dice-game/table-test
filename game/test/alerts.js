@@ -1,6 +1,6 @@
 // "A table is open" alerts. Each phone chooses for itself. The messages are sent by alerts-sender (a Google Apps Script).
-import { env } from './net.js?v=0.5';
-import { firebaseConfig, alertsUrl } from './config.js?v=0.5';
+import { env } from './net.js?v=0.6';
+import { firebaseConfig, alertsUrl } from './config.js?v=0.6';
 const FLAG = `td-alerts-${env}`, DEV = 'td-device';
 const local = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);

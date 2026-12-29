@@ -1,6 +1,14 @@
 {
-  "version": "0.5",
+  "version": "0.6",
   "changes": [
+    {
+      "version": "0.6",
+      "notes": [
+        "When the host leaves, the next host is always whoever sat down first, even if phones’ clocks differ a little.",
+        "Extra safeguard: a player who drops off and comes back shouldn’t be shown as away when the old connection closes.",
+        "Very short guest names like “Cy” no longer get asked if they are someone completely different."
+      ]
+    },
     {
       "version": "0.5",
       "notes": [
