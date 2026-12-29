@@ -15,7 +15,6 @@ label{display:block;font-weight:600;font-size:15px;margin:18px 0 6px}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid #3d4452;border-radius:12px;min-height:46px;padding:10px 13px;width:100%}
 textarea{resize:vertical;display:block}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}
-@media(max-width:420px){.two{grid-template-columns:1fr}}
 button{font:inherit;font-weight:600;color:var(--ink);background:var(--surface2);border:1px solid #3d4452;border-radius:12px;min-height:44px;padding:8px 16px;cursor:pointer}
 button[disabled]{opacity:.55;cursor:default}
 .primary{width:100%;min-height:50px;margin-top:22px;background:#d42343;border-color:transparent;color:#fff}
@@ -34,3 +33,5 @@ button[disabled]{opacity:.55;cursor:default}
 .item .meta{color:var(--mute);font-size:14px}
 .item .note{color:var(--gold)}
 .item button{margin-top:12px;font-size:15px}
+details{color:var(--mute);font-size:15px;margin:10px 0 4px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}details p{margin:0 0 6px}details b{color:var(--ink)}
+#more{width:100%;margin-top:16px}

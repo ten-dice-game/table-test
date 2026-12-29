@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b0d11">
-<link rel="icon" type="image/png" href="../game/test/icon-512.png">
-<link rel="apple-touch-icon" href="../game/test/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png?v=1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="report.css">
@@ -27,10 +27,11 @@
   <input id="title" maxlength="120" autocomplete="off">
   <label for="details" id="detailsL"></label>
   <textarea id="details" maxlength="2000" rows="4"></textarea>
-  <div class="two">
-    <div id="oftenBox"><label for="often">How often does it happen?</label>
+  <div id="oftenBox"><label for="often">How often does it happen?</label>
       <select id="often"><option>Not sure</option><option>Just once</option><option>Sometimes</option><option>Every time</option></select></div>
-    <div id="deviceBox"><label for="device">Which device?</label><input id="device" maxlength="60" autocomplete="off"></div>
+  <div class="two" id="deviceBox">
+    <div><label for="device">Which device?</label><select id="device"><option>iPhone</option><option>iPad</option><option>Android phone</option><option>Android tablet</option><option>Windows PC</option><option>Mac</option><option>Chromebook</option><option>TV</option><option>Other</option></select></div>
+    <div><label for="browser">Opened in</label><select id="browser"><option>Safari</option><option>Chrome</option><option>Edge</option><option>Firefox</option><option>Samsung Internet</option><option>Home Screen icon</option><option>Other</option><option>Not sure</option></select></div>
   </div>
   <label for="from">Your name</label>
   <input id="from" maxlength="30" autocomplete="name">
@@ -45,6 +46,21 @@
     <label><input type="radio" name="show" value="Bug" checked><span id="nBug">Bugs</span></label>
     <label><input type="radio" name="show" value="Idea"><span id="nIdea">Ideas</span></label>
   </div>
+  <label for="find">Search</label>
+  <input id="find" type="search" placeholder="Try: sound, host, B5" autocomplete="off">
+  <div class="two">
+    <div><label for="status">Status</label><select id="status"><option value="">All</option></select></div>
+    <div><label for="sort">Sort by</label><select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="same">Most people</option></select></div>
+  </div>
+  <details><summary>What the statuses mean</summary>
+    <p><b>New</b> or <b>Requested:</b> sent in, not started.</p>
+    <p><b>Building:</b> being worked on.</p>
+    <p><b>Requires Testing:</b> ready to try. The yellow text says how.</p>
+    <p><b>Unconfirmed:</b> we can’t tell if it still happens.</p>
+    <p><b>Still Broken:</b> tested again and still happens.</p>
+    <p><b>Resolved</b> or <b>Confirmed:</b> Evan or Austin said it works.</p>
+    <p><b>Didn’t Work:</b> tried and dropped.</p>
+  </details>
   <div id="list" aria-live="polite"><p class="sub">Loading…</p></div>
 </section>
 </div>

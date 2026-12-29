@@ -158,12 +158,19 @@ window.TDSound = (() => {
     src.connect(g).connect(master); src.start(ctx.currentTime + 0.05); return true;
   }
 
-  function setOn(v) {
-    on = !!v; try { localStorage.setItem('td-sound', on ? 'on' : 'off'); } catch (e) {}
+  // One setting for the whole game, kept on this device. Every speaker button shows it: 'td-sound' fires whenever it changes.
+  function setOn(v) { try { localStorage.setItem('td-sound', v ? 'on' : 'off'); } catch (e) {} apply(v); }
+  function apply(v) {
+    on = !!v;
     if (on) drop(); // off and on again always starts a new engine, so there's a way out if the sound is stuck
     session(); if (ensure()) master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.05);
     if (!on && heartOn) heart(false);
+    dispatchEvent(new Event('td-sound'));
   }
+  // Changed in another tab: follow it. Checked again on coming back, since a sleeping page can miss the message.
+  function follow() { let v = on; try { const s = localStorage.getItem('td-sound'); if (s) v = s !== 'off'; } catch (e) {} if (v !== on) apply(v); }
+  addEventListener('storage', ev => { if (ev.key === 'td-sound') follow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') follow(); }); addEventListener('pageshow', follow);
   // For the "Sound check" on the test version: what the engine says about itself, and the same chime played as media.
   function report() { return {engine: ctx ? ctx.state : 'not started', clock: ctx ? ctx.currentTime : 0, moving: !dead, delay: ctx ? Math.round((ctx.outputLatency || ctx.baseLatency || 0) * 1000) : 0, builds, mode: navigator.audioSession ? navigator.audioSession.type : 'not offered', on}; }
   function mediaDing() { return new Audio(wav(17640, t => (0.25 * Math.sin(2 * Math.PI * 660 * t) + 0.2 * Math.sin(2 * Math.PI * 990 * t)) * Math.exp(-4 * t))).play(); }
