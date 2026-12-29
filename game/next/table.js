@@ -141,16 +141,26 @@ window.DiceTable = (root, opts = {}) => {
     e.stopAt = stopAt; e.landed = false;
     e.made = now();
     busyUntil = Math.max(busyUntil, segs[segs.length - 1].t1, stopAt);
+    if (calm()) { if (!raf) { raf = -1; queueMicrotask(settle); } return; }
     if (!raf) raf = requestAnimationFrame(tick);
   }
-  function tick() {
-    raf = null; const t = now(); let active = false;
+  // Browsers stop animations on a hidden page. Everything goes straight to where it ends up, so the game doesn't wait for dice nobody sees.
+  const calm = () => still() || document.hidden || !!(opts.instant && opts.instant());
+  function settle() {
+    if (!raf || !root.isConnected) return; cancelAnimationFrame(raf);
+    for (const e of [...dice.values(), ...gdice]) e.made = 0; // no sounds
+    tick(0, true);
+  }
+  const onHide = () => { if (document.hidden) settle(); };
+  document.addEventListener('visibilitychange', onHide);
+  function tick(_, finish) {
+    raf = null; const t = finish === true ? Infinity : now(); let active = false;
     // A roll starts with its first picture. If the phone was busy for a moment, the whole throw moves back, so none of it is skipped.
     // Each touchdown makes its own sound, softer with each bounce, set on the audio clock from that same moment.
     let lag = 0; const fresh = [...dice.values(), ...gdice].filter(e => e.segs && e.made);
     for (const e of fresh) {
       const d = Math.max(0, t - e.made); lag = Math.max(lag, d); e.made = 0; e.stopAt += d;
-      for (const g of e.segs) { g.t0 += d; g.t1 += d; if (g.snd) { if (window.TDSound) TDSound.hit(g.snd, e.tone, (g.t1 - t) / 1000); if (window.TDBuzz) TDBuzz.hit(g.snd, g.t1); } }
+      for (const g of e.segs) { g.t0 += d; g.t1 += d; if (g.snd && window.TDSound) TDSound.hit(g.snd, e.tone, (g.t1 - t) / 1000); }
     }
     busyUntil += lag;
     for (const e of [...dice.values(), ...gdice]) {
@@ -164,7 +174,7 @@ window.DiceTable = (root, opts = {}) => {
       else { e.segs = null; if (e.gone) { e.el.remove(); dice.delete(e.id); if (R) R.dirty(); } }
     }
     if (active) raf = requestAnimationFrame(tick);
-    else { busyUntil = Math.min(busyUntil, t); decorate(); if (opts.onIdle) opts.onIdle(); } // nothing is moving, so nothing is busy
+    else { busyUntil = Math.min(busyUntil, now()); decorate(); if (opts.onIdle) opts.onIdle(); } // nothing is moving, so nothing is busy
   }
   const busy = () => now() < busyUntil || !!raf;
 
@@ -194,7 +204,7 @@ window.DiceTable = (root, opts = {}) => {
     list.forEach((d, i) => {
       const e = {id: d.id, ...mk('die'), lane: d.lane, slot: d.slot, face: d.face}; dl.appendChild(e.el); dice.set(d.id, e);
       const end = slotXY(d.lane, d.slot), sc = pts[i], sx = G.W * (0.3 + Math.random() * 0.4), sy = G.H + G.size * 1.2;
-      if (still()) { put(e, end.x, end.y, 1, D3.rest(d.face), 0, 0); return; }
+      if (calm()) { put(e, end.x, end.y, 1, D3.rest(d.face), 0, 0); return; }
       // Thrown in from the near edge, it bounces to a stop showing its number, sits, then slides to its row.
       e.tone = Math.random();
       const askew = (Math.random() - .5) * 70, phi = Math.atan2(sc.y - sy, sc.x - sx) * 180 / Math.PI, turns = -360 * (2 + (Math.random() * 2 | 0));
@@ -208,7 +218,7 @@ window.DiceTable = (root, opts = {}) => {
   function hop(e, d) {
     const t0 = now(), end = slotXY(d.lane, d.slot);
     e.lane = d.lane; e.slot = d.slot; e.face = d.face; e.el.classList.remove('hot', 'hl-good', 'hl-neutral', 'dim', 'anchor');
-    if (still()) { put(e, end.x, end.y, 1, D3.rest(d.face), 0, 0); return; }
+    if (calm()) { put(e, end.x, end.y, 1, D3.rest(d.face), 0, 0); return; }
     if (e.dropped) {
       e.dropped = false; if (e.tone == null) e.tone = Math.random();
       const here = {x: e.x, y: e.y}, b = bounce(here, {x: here.x + G.size * 0.3, y: here.y - G.size * 0.2}, t0, {q0: e.q, q1: D3.rest(d.face, (Math.random() - .5) * 50), turns: -360, phi: -40, drop: 1.18, speed: 0.6});
@@ -249,7 +259,7 @@ window.DiceTable = (root, opts = {}) => {
     layoutTray(true);
     gdice.forEach((e, i) => {
       const sx = G.W / 2 + (Math.random() - .5) * G.size * 3, sy = G.H + G.size;
-      if (still()) { put(e, e.home.x, e.home.y, 1, D3.rest(e.finalFace), 0, 0); return; }
+      if (calm()) { put(e, e.home.x, e.home.y, 1, D3.rest(e.finalFace), 0, 0); return; }
       e.tone = Math.random();
       const start = t0 + i * 230, phi = Math.atan2(e.home.y - sy, e.home.x - sx) * 180 / Math.PI, turns = -360 * (2 + (Math.random() * 2 | 0)), q0 = D3.random();
       throwDie(e, {x: sx, y: sy}, e.home, start, {q0, q1: D3.rest(e.finalFace, 0), turns, phi});
@@ -330,5 +340,5 @@ window.DiceTable = (root, opts = {}) => {
     decorate();
   }
   const dbg = () => ({raf: !!raf, busyFor: Math.round(busyUntil - now()), dice: dice.size, segs: [...dice.values()].filter(e => e.segs).length, gd: gdice.length, key: state.key});
-  return {dbg, show, busy, layout: geom, gl: !!R, destroy() { ro.disconnect(); cancelAnimationFrame(raf); if (R) R.destroy(); root.innerHTML = ''; root.classList.remove('gl'); }};
+  return {dbg, show, busy, layout: geom, gl: !!R, destroy() { document.removeEventListener('visibilitychange', onHide); ro.disconnect(); cancelAnimationFrame(raf); raf = null; if (R) R.destroy(); root.innerHTML = ''; root.classList.remove('gl'); }};
 };

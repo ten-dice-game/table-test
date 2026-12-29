@@ -351,9 +351,12 @@ button,.tdie,[data-act]{touch-action:manipulation;-webkit-tap-highlight-color:tr
 .tablewrap,.strip,.gtop{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .backbtn{display:none}
 /* Opened from the Home Screen, the page runs under the phone's clock and battery. This solid strip sits behind them, and
-   everything starts below it. It has to be solid: iPhones blur the top of the page when nothing solid is there. */
+   everything starts below it. iPhones blur the top 40 pixels or so of the page unless a solid strip more than 10 pixels tall is
+   fixed there. When the icon gives the clock its own space, the inset is 0, so the strip needs a height of its own. */
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-#notch{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:58;pointer-events:none}
+html.app body{padding-top:max(env(safe-area-inset-top),12px)}
+#notch{position:fixed;top:0;left:0;right:0;box-sizing:border-box;padding-top:env(safe-area-inset-top);height:env(safe-area-inset-top);background:var(--bg);z-index:58;pointer-events:none}
+html.app #notch{height:max(env(safe-area-inset-top),12px)}
 /* iPhones can open a Home Screen page too short, leaving a band at the bottom. A page of full height makes it stretch. */
 html.grow,html.grow body{height:100vh}
 @media(max-width:700px){
@@ -505,7 +508,7 @@ body:has(.gscreen) .testbar#testing{display:none}
   html:has(.gscreen){overflow:hidden;overscroll-behavior:none}
   body:has(.gscreen){display:flex;flex-direction:column;height:100dvh;overflow:hidden;overscroll-behavior:none}
   body:has(.gscreen) .top{display:none}
-  body:has(.gscreen) main{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
+  body:has(.gscreen) main{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding:6px 8px max(8px,calc(env(safe-area-inset-bottom) - 12px))}
   .gscreen{flex:1;min-height:0;display:flex;flex-direction:column}
   .gbody{flex:1;min-height:0;display:flex;align-items:stretch}
   .gmain{flex:1;display:flex;flex-direction:column}
@@ -541,3 +544,15 @@ body:has(.gscreen) .testbar#testing{display:none}
 @media(max-width:480px){.gtop,.gt-left{gap:6px}.gt-right{gap:5px}.rounds b{font-size:15px}.gt-right .ghost,.gt-right .rxbtn,.gt-right .sndbtn{padding:4px 8px}}
 @media(min-width:1500px) and (min-height:800px){.rx span{font-size:52px}.rx small{font-size:16px;max-width:160px}}
 @media(max-width:374px){.rounds b{font-size:13.5px}}
+
+/* ---------- who's on ---------- */
+.online{margin:0 0 26px}
+.onrow{display:flex;flex-wrap:wrap;gap:10px 6px;margin-top:10px}
+.onp{display:grid;justify-items:center;align-content:start;gap:1px;width:92px;min-height:0;padding:8px 4px;border:0;border-radius:14px;background:transparent;color:var(--ink);font:inherit;text-align:center}
+button.onp{background:var(--surface);cursor:pointer}
+.onp b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;margin-top:5px}
+.onp small{font-size:12px;line-height:1.3;color:var(--mute);font-weight:400}
+.av{position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:hsl(var(--hue) 42% 30%);border:2px solid hsl(var(--hue) 45% 44%);color:#fff;font:700 17px/1 Outfit,sans-serif}
+.av i{position:absolute;right:-2px;bottom:-2px;width:15px;height:15px;border-radius:50%;border:3px solid var(--bg);background:var(--good)}
+.av i.busy{background:var(--accent)}.av i.away{background:#6b7482}
+.around{margin-top:14px}.around .onrow{margin-top:4px}
