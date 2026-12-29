@@ -8,11 +8,12 @@ const key = (location.hash.match(/k=([A-Za-z0-9]+)/) || [])[1] || store.get('key
 let dev = store.get('dev'); if (!dev) { dev = random(); store.set('dev', dev); }
 let voted = store.get('voted').split(',').filter(Boolean), reports = null, rid = random(), version = '';
 
+// Picks the device and browser this page is open on. People can change it if it happened somewhere else.
 function guessDevice() {
   const u = navigator.userAgent;
-  const d = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : 'Other';
-  const b = /Edg/.test(u) ? 'Edge' : /CriOS|Chrome/.test(u) ? 'Chrome' : /FxiOS|Firefox/.test(u) ? 'Firefox' : /Safari/.test(u) ? 'Safari' : '';
-  return b ? `${d}, ${b}` : d;
+  $('device').value = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /TV/.test(u) ? 'TV' : /Android/.test(u) ? (/Mobile/.test(u) ? 'Android phone' : 'Android tablet')
+    : /Windows/.test(u) ? 'Windows PC' : /CrOS/.test(u) ? 'Chromebook' : /Mac/.test(u) ? 'Mac' : 'Other';
+  $('browser').value = /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Edg/.test(u) ? 'Edge' : /FxiOS|Firefox/.test(u) ? 'Firefox' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'Not sure';
 }
 
 const WHY = { key: 'This link isn’t right. Ask Evan for the bugs and ideas link again.', busy: 'Lots of reports are coming in. Wait a few minutes and try again.', full: 'The list is full. Tell Evan.' };
@@ -100,7 +101,7 @@ $('form').addEventListener('submit', async ev => {
   $('send').disabled = true; $('send').textContent = 'Sending…';
   try {
     const bug = type === 'Bug';
-    const { id } = await call({ do: 'add', rid, type, title, details: $('details').value, from, often: bug ? $('often').value : '', device: bug ? $('device').value : '', version });
+    const { id } = await call({ do: 'add', rid, type, title, details: $('details').value, from, often: bug ? $('often').value : '', device: bug ? [$('device').value, $('browser').value].filter(v => v !== 'Not sure').join(', ') : '', version });
     rid = random(); store.set('from', from); store.set('key', key);
     $('title').value = $('details').value = ''; $('often').selectedIndex = 0;
     say($('done'), `Sent, thank you. It’s ${id} on the list.`);
@@ -117,6 +118,6 @@ $('find').addEventListener('input', fresh); $('status').addEventListener('change
 if (!api) say($('stop'), 'This page isn’t switched on yet.');
 else if (!key) say($('stop'), 'Open the full link Evan sent you. This address is missing its last part.');
 else {
-  $('page').hidden = false; $('from').value = store.get('from'); $('device').value = guessDevice(); words(); load();
+  $('page').hidden = false; $('from').value = store.get('from'); guessDevice(); words(); load();
   fetch('../game/test/version.json', { cache: 'no-store' }).then(r => r.json()).then(v => { version = String(v.version); }).catch(() => {});
 }

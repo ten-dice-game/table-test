@@ -27,10 +27,11 @@
   <input id="title" maxlength="120" autocomplete="off">
   <label for="details" id="detailsL"></label>
   <textarea id="details" maxlength="2000" rows="4"></textarea>
-  <div class="two">
-    <div id="oftenBox"><label for="often">How often does it happen?</label>
+  <div id="oftenBox"><label for="often">How often does it happen?</label>
       <select id="often"><option>Not sure</option><option>Just once</option><option>Sometimes</option><option>Every time</option></select></div>
-    <div id="deviceBox"><label for="device">Which device?</label><input id="device" maxlength="60" autocomplete="off"></div>
+  <div class="two" id="deviceBox">
+    <div><label for="device">Which device?</label><select id="device"><option>iPhone</option><option>iPad</option><option>Android phone</option><option>Android tablet</option><option>Windows PC</option><option>Mac</option><option>Chromebook</option><option>TV</option><option>Other</option></select></div>
+    <div><label for="browser">Opened in</label><select id="browser"><option>Safari</option><option>Chrome</option><option>Edge</option><option>Firefox</option><option>Samsung Internet</option><option>Home Screen icon</option><option>Other</option><option>Not sure</option></select></div>
   </div>
   <label for="from">Your name</label>
   <input id="from" maxlength="30" autocomplete="name">
