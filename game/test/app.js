@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.11';
-import * as alerts from './alerts.js?v=0.11';
+import {connect, env} from './net.js?v=0.12';
+import * as alerts from './alerts.js?v=0.12';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -358,7 +358,7 @@ const pct = (a, b) => (b ? Math.round(100 * a / b) + '%' : '–');
 function renderWho() {
   const btn = (a, l) => `<button data-act="${a}">${l}</button>`;
   whoEl.innerHTML = !ident || !ready || gate ? '' : ident.kind === 'tv' ? `<span class="whoami">TV screen</span>${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('switch', 'Stop watching')}`
-    : `<span class="whoami"><span class="lbl">Playing as </span><b>${esc(ident.name)}</b><span class="lbl"> · ${ident.kind === 'google' ? 'Google account' : 'guest'}</span></span>${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('invite', 'Invite')}${btn('tv', 'Show on TV')}${canAdmin && view !== 'admin' ? btn('admin', 'Admin') : ''}${btn('switch', ident.kind === 'google' ? 'Sign out' : 'Switch player')}`;
+    : `<span class="whoami"><span class="lbl">Playing as </span><b>${esc(ident.name)}</b><span class="lbl"> · ${ident.kind === 'google' ? 'Google account' : 'guest'}</span></span>${canAdmin && view !== 'admin' ? btn('admin', 'Admin') : ''}${view !== 'home' ? btn('hub', 'Tables') : ''}${btn('invite', 'Invite')}${btn('tv', 'Show on TV')}${btn('switch', ident.kind === 'google' ? 'Sign out' : 'Switch player')}`;
 }
 /* ---------- pop-ups that explain what a button does before it does it ---------- */
 const dlg = document.createElement('dialog'); dlg.id = 'ask'; document.body.appendChild(dlg);
@@ -1267,9 +1267,12 @@ async function begin() {
   const how = {own: ownKey || (member && member.own), tv: tvUser};
   member = (inviteKey && await net.enter(inviteKey, how)) || await net.enter('open', how); if (!member) throw new Error('not let in');
   inviteKey = member.key;
+  const ownLink = !!ownKey;
   keep('key', member.key); if (member.own) { ownKey = ''; keep('own', ''); }
   uid = dev = net.uid; isOwner = !!member.own; start();
   await whoAmI();
+  // The owner's link says what it did, so nobody has to guess.
+  if (ownLink && ident) { msg = isOwner ? 'This Google account is the owner now. The Admin button is at the top, next to your name.' : 'To open Admin, tap Switch player at the top and sign in with Google.'; render(); }
 }
 async function whoAmI() {
   if (member.tv) return setIdent({kind: 'tv', name: 'TV'});

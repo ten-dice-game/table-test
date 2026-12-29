@@ -1,6 +1,13 @@
 {
-  "version": "0.11",
+  "version": "0.12",
   "changes": [
+    {
+      "version": "0.12",
+      "notes": [
+        "Admin is now right after your name at the top, so it’s in view on small phones too.",
+        "The owner’s link now tells you whether it worked."
+      ]
+    },
     {
       "version": "0.11",
       "notes": [
