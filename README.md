@@ -8,3 +8,6 @@ A bare multiplayer table for checking that 5 to 10 people stay in sync. It is no
 - `vendor/`: Firebase web SDK 13.5.1, unmodified apart from local import paths.
 
 Test shortcuts: ties on the opening roll go to whoever sat down first, and there are no zero roll-offs or tie-breaks.
+
+## report/
+The page where friends send bugs and ideas. It saves through a Google script whose address goes in `report/config.js`. The key is only in the private link; never commit it, or anyone's reports.
