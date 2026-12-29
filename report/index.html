@@ -45,6 +45,12 @@
     <label><input type="radio" name="show" value="Bug" checked><span id="nBug">Bugs</span></label>
     <label><input type="radio" name="show" value="Idea"><span id="nIdea">Ideas</span></label>
   </div>
+  <label for="find">Search</label>
+  <input id="find" type="search" placeholder="Try: sound, host, B5" autocomplete="off">
+  <div class="two">
+    <div><label for="status">Status</label><select id="status"><option value="">All</option></select></div>
+    <div><label for="sort">Sort by</label><select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="same">Most people</option></select></div>
+  </div>
   <details><summary>What the statuses mean</summary>
     <p><b>New</b> or <b>Requested:</b> sent in, not started.</p>
     <p><b>Building:</b> being worked on.</p>
