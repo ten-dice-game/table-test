@@ -221,6 +221,42 @@ function openTable(id) {
     if (fresh) setTimeout(() => { afterRolls(); render(); }, ROLL_MS + 60); else afterRolls();
   }));
 }
+/* ---------- who is online ---------- */
+let onlineAll = {}, onlineSent = '';
+const DOING = {free: 'Free', wait: 'At a table', play: 'In a game', watch: 'Watching', over: 'Just finished'};
+// Tells the others what this screen is doing. Only when it changes, so it costs next to nothing.
+function tellOnline() {
+  if (!net) return; let me = null;
+  if (ident && member && ident.kind !== 'tv' && net.uid) {
+    const g = view === 'table' && gid && !TEST ? G : null;
+    const w = !g || !(g.status === 'lobby' || GAME_ST.includes(g.status)) ? 'free' : g.status === 'lobby' ? (lobbySeats().some(s => s.id === myId()) ? 'wait' : 'watch') : !(g.seats || []).some(s => s.id === myId()) ? 'watch' : g.status === 'over' ? 'over' : 'play';
+    me = {i: myId(), n: ident.name, w}; if (w !== 'free') me.g = g.id; if (document.hidden) me.h = true;
+  }
+  const k = JSON.stringify(me); if (k === onlineSent) return; onlineSent = k; net.here(me);
+}
+document.addEventListener('visibilitychange', tellOnline);
+// One entry per person. With several screens open, the one in front of them wins, then the one at a table, then the newest.
+function whoIsOn() {
+  const by = {}, score = r => (r.h ? 0 : 4) + (r.w === 'free' ? 0 : 2);
+  for (const tabs of Object.values(onlineAll)) for (const r of Object.values(tabs || {})) {
+    if (!r || !r.i || !r.n || r.i === myId() || clock() - r.at > 24 * 36e5) continue;
+    const o = by[r.i]; if (!o || score(r) > score(o) || (score(r) === score(o) && r.at > o.at)) by[r.i] = r;
+  }
+  return Object.values(by).sort((a, b) => !!a.h - !!b.h || a.n.localeCompare(b.n));
+}
+function avatar(r) {
+  let n = 0; for (const c of r.i) n = (n * 31 + c.charCodeAt(0)) % 360;
+  const l = r.n.trim().split(/\s+/).slice(0, 2).map(x => [...x][0] || '').join('').toUpperCase();
+  return `<span class="av" style="--hue:${n}" aria-hidden="true">${esc(l)}<i class="${r.h ? 'away' : r.w === 'free' ? 'free' : 'busy'}"></i></span>`;
+}
+// link: tapping someone who is at a table opens that table.
+function onlineRow(list, link) {
+  return `<div class="onrow">${list.map(r => {
+    const at = link && r.w !== 'free' && /^[a-z0-9]{5}$/.test(r.g || ''), text = `${avatar(r)}<b>${esc(r.n)}</b><small>${r.h ? 'Away' : DOING[r.w] || ''}${r.g && r.w !== 'free' ? `<br>${esc(String(r.g).toUpperCase())}` : ''}</small>`;
+    return at ? `<button class="onp" data-act="open" data-v="${esc(r.g)}" aria-label="${esc(`${r.n}: ${r.h ? 'Away' : DOING[r.w]}, open table ${r.g.toUpperCase()}`)}">${text}</button>` : `<span class="onp">${text}</span>`;
+  }).join('')}</div>`;
+}
+const onlinePanel = () => { const l = whoIsOn(); return `<section class="online"><h3>Who’s on${l.length ? ` <span class="tag">${l.length}</span>` : ''}</h3>${l.length ? onlineRow(l, true) : '<p class="empty">Nobody else has 10 Dice open right now.</p>'}</section>`; };
 /* ---------- live reactions ---------- */
 const rx = reactions({
   send: e => { if (gid && !TEST && net.online) net.react(gid, e); }, // with no signal they only show here; sending them later would make no sense
@@ -422,7 +458,7 @@ function askLeave() {
     ...(host ? [['End the game for everyone', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame()]] : [])], 'Stay');
 }
 function render() {
-  renderWho();
+  renderWho(); tellOnline();
   if (window.TDSound && !(gid && G && G.status !== 'lobby' && view !== 'admin')) TDSound.heart(false);
   document.body.classList.toggle('skin-generic', !!(gid && G && view !== 'admin' && skinOf(G) === 'generic'));
   document.body.classList.toggle('skin-original', !!(gid && G && view !== 'admin' && skinOf(G) === 'original'));
@@ -490,7 +526,7 @@ async function switchAlerts() {
 function hubView() {
   const tv = ident.kind === 'tv', open = openGames.filter(g => g.status === 'lobby' && lastActive(g) > clock() - 6 * 36e5), inplay = openGames.filter(g => ['playing', 'rolloff', 'tiebreak'].includes(g.status) && recent(g, 12));
   ensureHubSubs(open.map(g => g.id));
-  let h = `<section class="hub"><h2>Pick a table</h2><p class="sub">Start your own table, or join one a friend opened. Once a game launches, nobody new can sit down, but its players can leave and rejoin, and anyone can watch.</p>
+  let h = `${onlinePanel()}<section class="hub"><h2>Pick a table</h2><p class="sub">Start your own table, or join one a friend opened. Once a game launches, nobody new can sit down, but its players can leave and rejoin, and anyone can watch.</p>
   <div class="grid2"><section class="panel"><h3>Start a new table</h3><p class="sub">You’ll be the host: friends join from this list, you set who goes first, then you launch the game.</p><button class="primary wide" data-act="create" ${tv ? 'disabled' : ''}>Start a new table</button></section><section>
   <h3>Open tables · waiting for players</h3><div class="tables">`;
   h += !gamesLoaded ? '<p class="empty pulse">Looking for tables…</p>' : open.length ? open.map(g => {
@@ -550,6 +586,7 @@ function lobbyView(g) {
   h += ss.map((s, i) => `<li><span><span class="nm">${i + 1}. ${esc(s.name)}${s.id === myId() ? ' (you)' : ''}</span><small>${s.kind === 'guest' || s.guest ? 'Guest' : 'Google account'}${s.ctl === dev ? ' · plays on this device' : ''}${s.id === (ss.find(x => x.ctl === g.hostDev) || {}).id ? ' · host' : ''}</small></span><span class="row">${host ? `<button class="small" data-act="up" data-v="${i}" ${i ? '' : 'disabled'} aria-label="Move ${esc(s.name)} up">Up</button><button class="small" data-act="down" data-v="${i}" ${i < n - 1 ? '' : 'disabled'} aria-label="Move ${esc(s.name)} down">Down</button>` : ''}${canSeat(s) && s.id !== myId() ? `<button class="small" data-act="unseat" data-v="${esc(s.id)}">Remove</button>` : ''}</span></li>`).join('') || '<li><span class="empty">Nobody seated yet.</span></li>';
   h += `</ul><div class="row">${meIn ? '<button data-act="leave">Leave the table</button>' : ident.kind === 'tv' ? '' : `<button class="primary" data-act="join">Join as ${esc(ident.name)}</button>`}${meIn || host ? `<button data-act="couch">${couchOpen ? 'Cancel' : 'Add a couch player'}</button>` : ''}</div>`;
   if (couchOpen) h += `<form data-form="gcouch" class="panel" style="margin-top:10px;background:var(--bg)"><h3 style="font-size:19px">Add a couch player</h3><p class="note" style="margin-top:0">Someone without their own device. They take their turns on this device. Same name (and PIN) as last time keeps their stats together.</p><label for="cg-name">Their name</label><input id="cg-name" maxlength="20"><label for="cg-pin">PIN <span class="note">(optional)</span></label><input id="cg-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"><button class="primary" style="margin-top:10px" type="submit">Add to the table</button>${gflow && gflow.purpose === 'couch' ? sugView() : ''}</form>`;
+  const around = whoIsOn().filter(r => r.g !== g.id); if (around.length) h += `<div class="around"><p class="note">Also has 10 Dice open:</p>${onlineRow(around, false)}</div>`;
   h += `</section><section><h3>2. Who goes first</h3><div class="seg" role="group" aria-label="How to decide who goes first"><button class="${mode === 'roll' ? 'on' : ''}" data-act="mode" data-v="roll" ${host ? '' : 'disabled'}>Roll for it</button><button class="${mode === 'choose' ? 'on' : ''}" data-act="mode" data-v="choose" ${host ? '' : 'disabled'}>We’ll choose</button></div>`;
   if (mode === 'choose') h += `<p class="note">The list above is the turn order: <b>${esc(ss[0] ? ss[0].name : '…')}</b> goes first, then down the list.${host ? ' Use Up/Down to change it.' : ''}</p>`;
   else {
@@ -1306,6 +1343,7 @@ function start() {
     if (was !== canAdmin) { if (!canAdmin && (view === 'admin' || TEST)) location.hash = '#tables'; if (ident) route(); } else if (view === 'admin') render();
   });
   canAdmin = isOwner; w('people', v => { people = v; }); w('old', v => { oldPlayers = v; }); w('links', v => { links = v; }); w('profiles', setProfiles);
+  net.watch('online', v => { onlineAll = v || {}; if (view === 'table' && G && G.status === 'lobby') render(); else redraw(); });
   net.archive(l => { done = l; merge(); });
   // The pack is kept on this device and only downloaded again when it changes.
   try { usePack(JSON.parse(saved('pack') || 'null')); } catch (e) {}

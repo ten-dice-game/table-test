@@ -1,6 +1,13 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.3",
   "changes": [
+    {
+      "version": "1.1.3",
+      "notes": [
+        "Who's on: the Tables page shows a circle for everyone who has 10 Dice open, and whether they're free, at a table, in a game or watching. Tap someone at a table to open it.",
+        "Roll vibration is gone."
+      ]
+    },
     {
       "version": "1.1.1",
       "notes": [
