@@ -36,7 +36,7 @@ let boardOpen = store.get('td-board') === '1', hubSeats = {}, hubUnsubs = {}, of
 const face = n => `<rect x="2" y="2" width="36" height="36" rx="8"/>${n ? PIPS[n].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6"/>`).join('') : ''}`;
 // Roll animations keyed by die, so a re-render mid-roll picks up where it left off instead of restarting.
 const tumbles = new Map(), ROLL_MS = 950;
-function tumbleFor(k, ms = ROLL_MS) { const at = (ms * 0.6 + Math.random() * 60) / 1000, t = performance.now(); if (window.TDSound) TDSound.land(0.8, at); if (window.TDBuzz) [[0, .8], [.16, .34], [.26, .14]].forEach(([d, s]) => TDBuzz.hit(s, t + (at + d) * 1000)); tumbles.set(k, {start: Date.now(), end: Date.now() + ms, phi: Math.random() * 360 | 0, a0: -360 * (2 + (Math.random() * 2 | 0)), dx: (Math.random() - .5) * 30 | 0}); }
+function tumbleFor(k, ms = ROLL_MS) { if (window.TDSound) TDSound.land(0.8, (ms * 0.6 + Math.random() * 60) / 1000); tumbles.set(k, {start: Date.now(), end: Date.now() + ms, phi: Math.random() * 360 | 0, a0: -360 * (2 + (Math.random() * 2 | 0)), dx: (Math.random() - .5) * 30 | 0}); }
 function die(n, cls = '') { return `<svg class="die ${cls}" viewBox="0 0 40 40" aria-hidden="true">${face(n)}</svg>`; }
 // A real cube that rolls and lands on n.
 function die3(n, tk) {
@@ -878,7 +878,7 @@ function topBar(g) {
   const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = Math.min(g.round, T.ROUNDS);
   const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${g.status === 'over' || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
   return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${g.status === 'over' ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
-  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${window.TDBuzz && TDBuzz.can ? `<button data-act="buzz">${TDBuzz.isOn() ? 'Turn vibration off' : 'Turn vibration on'}</button>` : ''}${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
+  <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}${rxBtn(g)}<button class="ghost sndbtn" data-act="sound" aria-pressed="${!!(window.TDSound && TDSound.isOn())}" aria-label="${window.TDSound && TDSound.isOn() ? 'Sound on, tap to mute' : 'Sound off, tap to turn on'}">${window.TDSound && TDSound.isOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
 }
 function strip(g) {
   const t = T.totals(g), st = T.standings(g), rank = {}, n = g.seats.length; st.forEach((x, k) => { rank[x.p] = k + 1; });
@@ -1072,7 +1072,6 @@ async function act(a, v) {
     case 'tjump': if (busy || (dt && dt.busy())) return; G = testJump(v); testOpen = false; dinged.clear(); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render();
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
     case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();
-    case 'buzz': TDBuzz.setOn(!TDBuzz.isOn()); return paintGame();
     case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return paintGame();
     case 'ro-ok': return commit(g => T.ackRolloff(g, dev, tableDevs(g)));
     case 'ro-force': return commit(g => !!g.roShow && clock() - (Date.parse(g.roShow.at) || 0) >= T.PASS_ANYONE_MS && T.ackRolloff(g));
@@ -1206,7 +1205,8 @@ window.addEventListener('gamepadconnected', ev => {
 if (pads().length && !padLoop) padLoop = requestAnimationFrame(padTick);
 // A small rumble when your own dice land (only if a controller is in use).
 function rumbleSoon() {
-  if (window.TDBuzz) TDBuzz.arm(); // the ticks themselves are timed with the dice, in table.js
+  // Android phones buzz as the dice land. iPhones don't let web pages do this.
+  if (navigator.vibrate && (!window.TDSound || TDSound.isOn())) setTimeout(() => { try { navigator.vibrate([22, 90, 14, 70, 8]); } catch (e) {} }, 420);
   const gp = lastPad; if (!gp || !gp.vibrationActuator || !gp.connected) return;
   setTimeout(() => whenIdle(() => { try { gp.vibrationActuator.playEffect('dual-rumble', {duration: 140, strongMagnitude: .25, weakMagnitude: .55}); } catch (e) {} }), 200);
 }
