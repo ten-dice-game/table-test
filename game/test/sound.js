@@ -14,19 +14,12 @@ window.TDSound = (() => {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   let away = false, dead = false, made = 0; // away: the page was hidden since the engine was built. dead: the engine isn't really playing.
   function drop() { const c = ctx; ctx = null; heartOn = false; clearInterval(timer); timer = null; if (c) { c.onstatechange = null; try { c.close().catch(() => {}); } catch (e) {} } }
-  // A second way through the silent switch, for iPhones that ignore the first: a blink of silence played as media.
-  let hush = null;
-  function mediaNudge() {
-    if (!ios || !on) return;
-    try { if (!hush) { hush = new Audio(silence()); hush.setAttribute('playsinline', ''); hush.disableRemotePlayback = true; } const p = hush.play(); if (p) p.catch(() => {}); } catch (e) {}
-  }
   function wav(n, f) { // a tiny sound file, made here
     const b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer), str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
     str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 22050, true); v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
     for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, f(i / 22050) * 32767, true);
     let t = ''; for (let i = 0; i < b.length; i += 4096) t += String.fromCharCode(...b.subarray(i, i + 4096)); return 'data:audio/wav;base64,' + btoa(t);
   }
-  const silence = () => wav(4410, () => 0);
   // Runs on every tap. An iPhone's engine often comes back from another app, a call or the lock screen stopped for good, or claims
   // to run in silence. Waking it isn't reliable, so the first real tap after that builds a new one.
   function wake(ev) {
@@ -35,7 +28,7 @@ window.TDSound = (() => {
     if (real && ctx && (ctx.state === 'closed' || dead || (ios && (away || (ctx.state !== 'running' && performance.now() - made > 1000))))) drop();
     if (!real && !ctx) return;
     const fresh = !ctx, c = ensure(); if (!c || !real) return;
-    if (fresh || !c.unlocked) { c.unlocked = true; mediaNudge(); const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, c.sampleRate); s.connect(c.destination); s.start(0); } // iPhones open up once something has played from a tap
+    if (fresh || !c.unlocked) { c.unlocked = true; const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, c.sampleRate); s.connect(c.destination); s.start(0); } // iPhones open up once something has played from a tap
     if (!c.checking) { // is its clock really moving?
       c.checking = true; const at = c.currentTime;
       setTimeout(() => { c.checking = false; if (c === ctx && document.visibilityState === 'visible') dead = c.state !== 'running' || c.currentTime === at; }, 700);
@@ -151,6 +144,7 @@ window.TDSound = (() => {
 
   function setOn(v) {
     on = !!v; try { localStorage.setItem('td-sound', on ? 'on' : 'off'); } catch (e) {}
+    if (on) drop(); // off and on again always starts a new engine, so there's a way out if the sound is stuck
     session(); if (ensure()) master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.05);
     if (!on && heartOn) heart(false);
   }

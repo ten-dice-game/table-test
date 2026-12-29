@@ -1,6 +1,12 @@
 {
-  "version": "0.7",
+  "version": "0.8",
   "changes": [
+    {
+      "version": "0.8",
+      "notes": [
+        "If the sound ever stops, tap the speaker button off and on. That restarts it without closing the game."
+      ]
+    },
     {
       "version": "0.7",
       "notes": [
