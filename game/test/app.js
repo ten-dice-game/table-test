@@ -27,7 +27,7 @@ const PERM = 'That couldn’t be saved. Someone else may have moved first, or it
 
 let net = null, uid = null, dev = null, canAdmin = false, isOwner = false, adminIds = [], ready = false, offline = '', gate = '', tvUser = false;
 let ident = null, member = null, people = {}, oldPlayers = {}, links = {}, present = {}, tbl = null, awaySince = 0, ask = null, inviteKey = '';
-let profiles = [], openGames = [], done = [], games = [], gamesLoaded = false;
+let profiles = [], openGames = [], done = [], tabletop = [], games = [], gamesLoaded = false;
 let gid = null, G = null, seatDocs = [], rollDocs = [], tUnsubs = [], pendAll = {}, pendR = 0, rollsSeen = false;
 let err = '', msg = '', busy = '', view = 'home', gflow = null, couchOpen = false, resolving = '';
 let boardOpen = store.get('td-board') === '1', hubSeats = {}, hubUnsubs = {}, offOpen = null, adminSel = {rules: 'all', excluded: false}, openDetails = new Set();
@@ -364,6 +364,18 @@ function afterRolls() {
 /* ---------- stats ---------- */
 // One person, one row: old players and guest names that moved to a Google sign-in count under it.
 const pkey = s => { const o = s.uid ? links['u-' + s.uid] : s.pid ? links['p-' + s.pid] : null; return o ? 'u:' + o : s.uid ? 'u:' + s.uid : s.pid ? 'p:' + s.pid : s.guest ? 'g:' + String(s.name).toLowerCase().trim() : 'u:' + s.id; };
+// A game scored at a real table with the Scorekeeper, in the shape of a game played here. Everyone linked to a player gets it
+// in their stats, in one total with the games played here. People who weren't linked are left out.
+function fromTabletop(id, x) {
+  try {
+    const g = JSON.parse(x.data), ids = Array.isArray(g.ids) ? g.ids : [], n = g.players.length, rounds = (g.opening && g.opening.rounds) || [];
+    if (!ids.some(Boolean)) return null;
+    // ids follows the seats around the table, players starts with whoever won the opening roll. The Scorekeeper's playerIds() does the same.
+    let w = 0; if (Array.isArray(g.clockwise) && g.status !== 'opening' && rounds.length) w = rounds[rounds.length - 1].rolls.reduce((a, q) => (q.t > a.t ? q : a)).p;
+    const seats = g.players.map((name, i) => { const to = ids[(i + w) % n]; return {id: to || `t-${i}`, name, ...(!to ? {nobody: true} : to.startsWith('p-') ? {pid: to.slice(2), guest: true} : {uid: to.slice(2)})}; });
+    return {...g, id, seats, tabletop: true, createdAt: g.startedAt, updatedAt: g.updatedAt || g.startedAt, rolloffs: g.rolloffs || []};
+  } catch (e) { return null; }
+}
 // A game nobody finished. Its turns count for odds and player stats; wins and final scores don't.
 const early = g => g.status === 'abandoned' || (GAME_ST.includes(g.status) && g.status !== 'over' && !recent(g, 12));
 const counted = g => Array.isArray(g.seats) && Array.isArray(g.turns) && !!g.turns.length && (g.status === 'over' || early(g));
@@ -372,6 +384,7 @@ function stats(list) {
   list.forEach(g => {
     let tot; try { tot = T.totals(g); } catch (e) { return; }
     g.seats.forEach((s, p) => {
+      if (s.nobody) return;
       const k = pkey(s);
       if (!P.has(k)) P.set(k, {key: k, name: k.startsWith('u:') && people[k.slice(2)] ? people[k.slice(2)].name : s.name, kind: k.startsWith('u:') ? (people[k.slice(2)] ? 'Google' : 'Old account') : 'Guest', games: 0, early: 0, wins: 0, totals: 0, turns: 0, score: 0, best: null, pentagon: 0, f93: 0, gam: 0, gamWin: 0, twin: 0, bushed: 0, fill: 0, fillSum: 0, first: 0, firstWins: 0, rolls: 0, rollTurns: 0, maxRolls: 0, avgSum: 0, avgN: 0, minFinal: null, maxFinal: null});
       const a = P.get(k);
@@ -385,7 +398,8 @@ function stats(list) {
         if (a[t.result] !== undefined) a[t.result]++;
         if (t.result === 'fill') a.fillSum += t.score;
         if (t.gamble) { a.gam++; if (t.score < 0) a.gamWin++; }
-        if ((t.moves || []).length) { a.rollTurns++; a.rolls += t.moves.length; a.maxRolls = Math.max(a.maxRolls, t.moves.length); }
+        const rolled = (t.moves || []).length || t.rolls || 0;
+        if (rolled) { a.rollTurns++; a.rolls += rolled; a.maxRolls = Math.max(a.maxRolls, rolled); }
       });
     });
     turns.push(...g.turns);
@@ -1031,10 +1045,10 @@ function adminView() {
   h += `<h3 style="margin-top:24px">How turns end: your table vs the simulation</h3><p class="note" style="margin:0 0 10px">Red bar = your games. Black tick and grey figure = simulated smart play.</p>` + ['fill', 'pentagon', 'f93', 'twin', 'bushed'].map(k => [k, esc(ABBR[k])]).map(([k, l]) => { const p = 100 * s.turns.filter(t => t.result === k).length / n; return `<div class="bar"><span>${l}</span><span class="t"><i style="width:${p.toFixed(1)}%"></i><u style="left:${SIM[k]}%"></u></span><span class="v">${p.toFixed(1)}%</span><span class="v m">${SIM[k]}%</span></div>`; }).join('');
   h += `<h3 style="margin-top:24px">Games</h3>`;
   h += list.map(g => { const st = (() => { try { return T.standings(g); } catch (e) { return []; } })(), d = new Date(g.startedAt || g.createdAt), open = openDetails.has(g.id);
-    return `<details class="game-row" data-id="${esc(g.id)}" ${open ? 'open' : ''}><summary><b>${isNaN(d) ? '' : esc(d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}))}</b><span>${g.seats.map(x => esc(x.name)).join(', ')}<br><span class="note">${g.status === 'over' ? `${esc((g.seats[g.winner] || {}).name)} won · ${esc({bushed: ABBR.bushed, cap: '100 cap', rounds: '10 rounds'}[g.endReason] || '')}` : esc(g.status === 'abandoned' ? 'ended early' : g.status)} · ${g.turns.length} turns · rules ${esc(g.rulesVersion || '?')}${g.excluded ? ' · <b>excluded</b>' : ''}</span></span><span class="tag">${esc(String(g.id).toUpperCase())}</span></summary>
+    return `<details class="game-row" data-id="${esc(g.id)}" ${open ? 'open' : ''}><summary><b>${isNaN(d) ? '' : esc(d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'}))}</b><span>${g.seats.map(x => esc(x.name)).join(', ')}<br><span class="note">${g.status === 'over' ? `${esc((g.seats[g.winner] || {}).name)} won · ${esc({bushed: ABBR.bushed, cap: '100 cap', rounds: '10 rounds'}[g.endReason] || '')}` : esc(g.status === 'abandoned' ? 'ended early' : g.status)} · ${g.turns.length} turns · rules ${esc(g.rulesVersion || '?')}${g.excluded ? ' · <b>excluded</b>' : ''}</span></span><span class="tag">${g.tabletop ? 'Scorekeeper' : esc(String(g.id).toUpperCase())}</span></summary>
     <div class="inner"><ol class="seats">${st.map((x, k) => `<li><span>${k + 1}. ${esc(x.name)}</span><span>${T.fmt(x.total)}</span></li>`).join('')}</ol>${g.opening && g.opening.firstName ? `<p class="note">Went first: ${esc(g.opening.firstName)} (${g.opening.mode === 'choose' ? 'chosen' : 'rolled'})</p>` : ''}
     <ol class="log" style="max-height:260px">${(g.log || []).slice().reverse().map(e => `<li class="k-${esc(e.k)}"><i>R${e.round}</i><span>${esc(e.text)}</span></li>`).join('') || g.turns.slice().reverse().map(t => `<li><i>R${t.round}</i><span>${esc((g.seats[t.p] || {}).name)}: ${esc(ABBR[t.result] || t.result)} ${T.fmt(t.score)}</span></li>`).join('')}</ol>
-    <div class="row" style="margin-top:8px"><button class="small" data-act="exclude" data-v="${esc(g.id)}">${g.excluded ? 'Count this game in stats again' : 'Exclude from stats (test game)'}</button></div></div></details>`; }).join('') || '<p class="empty">No games yet.</p>';
+    ${g.tabletop ? '<p class="note">Played at a real table. To change who it counts for, use the Scorekeeper.</p>' : `<div class="row" style="margin-top:8px"><button class="small" data-act="exclude" data-v="${esc(g.id)}">${g.excluded ? 'Count this game in stats again' : 'Exclude from stats (test game)'}</button></div>`}</div></details>`; }).join('') || '<p class="empty">No games yet.</p>';
   const gp = profiles.slice().sort((a, b) => a.name.localeCompare(b.name));
   h += `<h3 style="margin-top:24px">Player profiles</h3><div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>PIN</th><th>Created</th></tr></thead><tbody>${Object.entries(people).map(([u, p]) => `<tr><td>${esc(p.name)}</td><td>Google${Object.entries(links).filter(([, o]) => o === u).map(([id]) => ` · was ${esc(oldName(id))} <button class="small" data-act="unlink" data-v="${esc(id)}">Undo</button>`).join('')}</td><td>–</td><td>${p.at ? esc(new Date(p.at).toLocaleDateString()) : ''}</td></tr>`).join('')}${Object.keys(oldPlayers).filter(id => !links[id]).map(id => `<tr><td>${esc(oldPlayers[id].name)}</td><td>Old account, not signed in here yet</td><td>–</td><td></td></tr>`).join('')}${gp.map(p => `<tr><td>${esc(p.name)}</td><td>Guest</td><td>${p.pin ? 'Yes' : 'No'}</td><td>${p.at ? esc(new Date(p.at).toLocaleDateString()) : ''}</td></tr>`).join('')}</tbody></table></div><p class="note">PINs are stored scrambled where nobody, including you, can read them.</p></section>`;
   return h;
@@ -1334,7 +1348,7 @@ async function tvSubmit(code) {
 async function leaveDevice() { store.set('td-ident-' + env, 'null'); if (alerts.state(net) === 'on') await alerts.turnOff(net).catch(() => {}); try { if (tvUser || (member && member.tv) || net.isGoogle) await net.signOut(); else { ident = null; gflow = null; return render(); } } catch (e) {} location.reload(); }
 const setProfiles = v => { profiles = Object.entries(v || {}).map(([pid, p]) => ({...p, pid})).filter(p => p.name); };
 const redraw = () => { const f = document.activeElement; if ((view === 'home' || view === 'admin' || !ident) && !(f && /INPUT|SELECT/.test(f.tagName)) && !(document.querySelector('.oldlink') || {}).open) render(); };
-function merge() { const live = new Set(openGames.map(g => g.id)); games = openGames.concat(done.filter(g => !live.has(g.id))); redraw(); }
+function merge() { const live = new Set(openGames.map(g => g.id)); games = openGames.concat(done.filter(g => !live.has(g.id)), tabletop); if (tabletop.length) games.sort((a, b) => String(b.startedAt || b.createdAt).localeCompare(String(a.startedAt || a.createdAt))); redraw(); }
 function watchHub() {
   offOpen = net.watchOpen(l => {
     openGames = l.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); gamesLoaded = true; merge(); if (!member.tv) alerts.tidy(net);
@@ -1353,6 +1367,7 @@ function start() {
   canAdmin = isOwner; w('people', v => { people = v; }); w('old', v => { oldPlayers = v; }); w('links', v => { links = v; }); w('profiles', setProfiles);
   net.watch('online', v => { onlineAll = v || {}; if (view === 'table' && G && G.status === 'lobby') render(); else redraw(); });
   net.archive(l => { done = l; merge(); });
+  net.watch('tabletop', v => { tabletop = Object.entries(v || {}).map(([id, x]) => fromTabletop(id, x)).filter(Boolean); merge(); });
   // The pack is kept on this device and only downloaded again when it changes.
   try { usePack(JSON.parse(saved('pack') || 'null')); } catch (e) {}
   net.watch('pack/v', async v => { if (!v || (PACK && PACK.v === v)) return; try { const d = await net.get('pack/data'); usePack(JSON.parse(d)); keep('pack', d); render(); } catch (e) {} });
