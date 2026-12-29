@@ -1,6 +1,15 @@
 {
-  "version": "0.8",
+  "version": "0.9",
   "changes": [
+    {
+      "version": "0.9",
+      "notes": [
+        "The version number shows next to the name on every page, and in the top corner of the table during a game.",
+        "iPhone: if sound falls behind or stops, for example after switching silent mode or pausing 10 Dice in the phone’s audio controls, your next tap restarts it.",
+        "iPhone: 10 Dice stops its sound when you leave the app, so it should stay out of the lock screen’s audio controls.",
+        "Phones no longer vibrate."
+      ]
+    },
     {
       "version": "0.8",
       "notes": [
