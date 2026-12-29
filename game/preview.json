@@ -4,9 +4,8 @@
     {
       "version": "1.1.9",
       "notes": [
-        "If you're signed in with Google on the test version, the preview knows you and uses the same name, without asking.",
-        "The page that asks for your name now says that you're signed in with Google, and as whom.",
-        "Includes test version 0.12."
+        "Signing in with Google takes you straight to the tables, without asking for a name. If you have a name on the test version, the preview uses it. You can change it on the Tables page.",
+        "Includes test version 0.14, with the new computer layout."
       ]
     },
     {

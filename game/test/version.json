@@ -1,6 +1,19 @@
 {
-  "version": "0.12",
+  "version": "0.14",
   "changes": [
+    {
+      "version": "0.14",
+      "notes": [
+        "Signing in with Google takes you straight to the tables under your first name, with no name question. To play under another name, open Change your name at the bottom of the Tables page."
+      ]
+    },
+    {
+      "version": "0.13",
+      "notes": [
+        "On computers the whole game now fits the window: no page scroll bar, and the score sheet and game stats open in a wider panel instead of scrolling sideways.",
+        "The game log shows the newest entries that fit. Scroll over it with the mouse wheel to see older ones."
+      ]
+    },
     {
       "version": "0.12",
       "notes": [
