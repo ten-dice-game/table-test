@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.13';
-import * as alerts from './alerts.js?v=0.13';
+import {connect, env} from './net.js?v=0.14';
+import * as alerts from './alerts.js?v=0.14';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -172,7 +172,7 @@ function guestDone(purpose, p) {
 }
 async function nameSubmit(name) {
   name = String(name).trim().slice(0, 20); if (!name) { err = 'Type the name you want at the table.'; return render(); }
-  try { await net.set('people/' + uid, {name, at: net.now()}); people[uid] = {name}; setIdent({kind: 'google', name}); } catch (e) { err = PERM; render(); }
+  try { await net.set('people/' + uid, {name, at: net.now()}); people[uid] = {name}; if (ident) msg = `You’re ${name} from now on. Tables you’re already at keep the old name.`; setIdent({kind: 'google', name}); } catch (e) { err = PERM; render(); }
 }
 // Bring a player from the old version of the game along, so their games and stats carry on under this sign-in.
 async function takeOld(id) {
@@ -501,6 +501,7 @@ function hubView() {
   h += '</div></section></div></section>';
   const s = stats(games.filter(g => !g.excluded && counted(g))), top = s.players.filter(a => a.games);
   h += `<section style="margin-top:32px"><h2 style="font-size:28px">Leaderboard</h2>${top.length ? `<div class="scroll"><table><thead><tr><th>Player</th><th>Games</th><th>Wins</th><th>Win %</th><th>Avg final</th><th title="Lowest and highest final total in any finished game">Min/Max</th><th>${esc(ABBR.bushed)}</th><th title="Most single-die rolls in one turn">Most rolls in a turn</th></tr></thead><tbody>${top.slice(0, 10).map(a => `<tr><td>${esc(a.name)} <span class="tag">${a.kind}</span></td><td>${a.games}</td><td>${a.wins}</td><td>${pct(a.wins, a.games)}</td><td>${avgFinal(a)}</td><td style="white-space:nowrap">${minMax(a)}</td><td>${a.bushed}</td><td>${a.maxRolls || '–'}</td></tr>`).join('')}</tbody></table></div>${canAdmin ? '<p class="note">Full player and game stats are in <button class="small" data-act="admin">Admin</button></p>' : ''}` : '<p class="empty">Finish a game and the leaderboard fills in.</p>'}</section>`;
+  if (ident.kind === 'google') h += `<details class="oldlink" id="rename"><summary>Change your name</summary><form data-form="gname"><label for="c-name">Your name at the table</label><input id="c-name" maxlength="20" value="${esc(ident.name)}"><button type="submit" style="margin-top:10px">Save name</button></form></details>`;
   const mineOld = ident.kind === 'google' ? oldFree() : [];
   if (mineOld.length) h += `<details class="oldlink"><summary>Missing your old stats?</summary><p class="note">Pick the name you used before. This can only be done once per name.</p><div class="sugs">${mineOld.map(id => `<button class="small" data-act="oldpick" data-v="${esc(id)}">That was me: <b>${esc(oldName(id))}</b>${played(id)}</button>`).join('')}</div><label for="old-pin">PIN <span class="note">(only if that name has one)</span></label><input id="old-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></details>`;
   return h;
@@ -1278,9 +1279,13 @@ async function whoAmI() {
   if (member.tv) return setIdent({kind: 'tv', name: 'TV'});
   if (net.isGoogle) {
     const me = await net.get('people/' + uid); if (me) { people[uid] = me; return setIdent({kind: 'google', name: me.name}); }
-    // First visit: offer the old names once they've loaded.
+    // First visit: straight to the tables under the Google first name (Evan, 2026-12-29). It can be changed there, and old names are offered there too.
     [oldPlayers, links] = (await Promise.all([net.get('old'), net.get('links')])).map(x => x || {}); setProfiles(await net.get('profiles'));
-    ident = null; gate = 'name'; return render();
+    ident = null; gate = 'name';
+    if (!net.firstName) return render(); // no name on the Google account: the one case that still has to ask
+    const used = new Set(Object.values(await net.get('people').catch(() => null) || {}).map(p => String(p.name).toLowerCase()));
+    let n = 1, name = net.firstName; while (used.has(name.toLowerCase())) name = `${net.firstName.slice(0, 16)} ${++n}`;
+    return nameSubmit(name);
   }
   let g = null; try { g = JSON.parse(saved('ident') || 'null'); } catch (e) {}
   if (g && g.pid && (await net.get(`claims/${uid}/${g.pid}`).catch(() => null))) return setIdent(g);
