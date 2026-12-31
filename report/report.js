@@ -38,7 +38,9 @@ function words() {
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
 const PAGE = 10, fresh = () => { shown = PAGE; draw(); };
-let shown = PAGE;
+let shown = PAGE, showDone = false;
+// Finished ones stay on the page, folded away under the open ones, so anyone can say it still happens (Evan, 2026-12-31).
+const isDone = r => ['Resolved', 'Confirmed', 'Didn’t Work'].includes(r.status), browsing = () => !$('status').value && !$('find').value.trim();
 // Every word typed has to appear somewhere in the report.
 function matches(r) {
   const words = $('find').value.toLowerCase().split(/\s+/).filter(Boolean), text = [r.id, r.title, r.details, r.note, r.from, r.device, r.status].join(' ').toLowerCase();
@@ -53,14 +55,16 @@ function statuses() {
 }
 function draw() {
   if (!reports) return;
-  const type = picked('show'), found = reports.filter(matches), n = t => found.filter(r => r.type === t).length;
-  $('nBug').textContent = `Bugs (${n('Bug')})`; $('nIdea').textContent = `Ideas (${n('Idea')})`;
-  const mine = found.filter(r => r.type === type).sort(ORDER[$('sort').value]);
-  if (!mine.length) {
+  const type = picked('show'), found = reports.filter(matches), n = t => found.filter(r => r.type === t).length, plain = browsing();
+  const left = t => (plain ? `(${found.filter(r => r.type === t && !isDone(r)).length} open)` : `(${n(t)})`);
+  $('nBug').textContent = `Bugs ${left('Bug')}`; $('nIdea').textContent = `Ideas ${left('Idea')}`;
+  const all = found.filter(r => r.type === type).sort(ORDER[$('sort').value]), open = all.filter(r => !isDone(r)), done = all.filter(isDone);
+  const mine = plain && !showDone ? open : open.concat(done);
+  if (!all.length) {
     const some = reports.some(r => r.type === type), other = type === 'Bug' ? 'Idea' : 'Bug';
     return $('list').replaceChildren(el('p', 'sub', !some ? (type === 'Bug' ? 'No bugs reported yet.' : 'No ideas yet.') : n(other) ? `Nothing here matches. Look under ${other === 'Idea' ? 'Ideas' : 'Bugs'}.` : 'Nothing matches. If it’s new, send it in.'));
   }
-  $('list').replaceChildren(...mine.slice(0, shown).map(r => {
+  $('list').replaceChildren(...(open.length ? [] : [el('p', 'sub', type === 'Bug' ? 'No open bugs right now.' : 'No open ideas right now.')]), ...mine.slice(0, shown).map(r => {
     const box = el('article', 'item'), day = new Date(r.at);
     box.append(el('h3', '', r.title));
     if (r.details) box.append(el('p', '', r.details));
@@ -78,8 +82,15 @@ function draw() {
   }));
   if (mine.length > shown) {
     const more = el('button', '', `Show ${Math.min(PAGE, mine.length - shown)} more`); more.type = 'button'; more.id = 'more';
-    more.addEventListener('click', () => { const at = shown; shown += PAGE; draw(); const next = $('list').children[at]; next.tabIndex = -1; next.focus({ preventScroll: true }); });
+    more.addEventListener('click', () => { const at = shown; shown += PAGE; draw(); const next = $('list').querySelectorAll('.item')[at]; next.tabIndex = -1; next.focus({ preventScroll: true }); });
     $('list').append(more);
+  }
+  if (plain && done.length && mine.length - (showDone ? done.length : 0) <= shown) {
+    const fold = el('button', '', showDone ? 'Hide the finished ones' : type === 'Bug' ? `Show ${done.length} resolved. Still happening to you? Tell us there` : `Show ${done.length} finished`);
+    fold.type = 'button'; fold.id = 'fold'; fold.setAttribute('aria-expanded', showDone);
+    fold.addEventListener('click', () => { showDone = !showDone; const at = open.length; shown = showDone ? Math.max(PAGE, at + PAGE) : PAGE; draw(); const next = showDone && $('list').querySelectorAll('.item')[at]; if (next) { next.tabIndex = -1; next.focus({ preventScroll: true }); } });
+    const first = $('list').querySelectorAll('.item')[open.length];
+    if (first) first.before(fold); else $('list').append(fold);
   }
 }
 async function load() {

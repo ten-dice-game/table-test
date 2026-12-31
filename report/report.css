@@ -34,4 +34,4 @@ button[disabled]{opacity:.55;cursor:default}
 .item .note{color:var(--gold)}
 .item button{margin-top:12px;font-size:15px}
 details{color:var(--mute);font-size:15px;margin:10px 0 4px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center}details p{margin:0 0 6px}details b{color:var(--ink)}
-#more{width:100%;margin-top:16px}
+#more,#fold{width:100%;margin-top:16px}
