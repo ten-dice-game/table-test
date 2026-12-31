@@ -1,6 +1,13 @@
 {
-  "version": "0.15",
+  "version": "0.16",
   "changes": [
+    {
+      "version": "0.16",
+      "notes": [
+        "Test table: pick 3 to 10 players at the top of Test tools.",
+        "Test table: the selected option under Version and Gamble dice is readable again."
+      ]
+    },
     {
       "version": "0.15",
       "notes": [

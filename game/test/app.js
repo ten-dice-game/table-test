@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.15';
-import * as alerts from './alerts.js?v=0.15';
+import {connect, env} from './net.js?v=0.16';
+import * as alerts from './alerts.js?v=0.16';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -771,7 +771,7 @@ const TPRE = {
 };
 const tLabel = (key, g) => { const p = TPRE[key]; if (!p) return 'Random'; return p.l || ((p.o && CHALK() && skinOf(g) === 'original' ? CHALK() : NM(g)[p.k]) + (p.x ? ' · ' + p.x : '')); };
 function testSeats(n) {
-  return Array.from({length: n}, (_, i) => ({id: 'test-' + i, name: i ? `Test ${['A', 'B', 'C', 'D', 'E'][i - 1]}` : (ident && ident.name) || 'You', ctl: dev, kind: 'guest', guest: true}));
+  return Array.from({length: n}, (_, i) => ({id: 'test-' + i, name: i ? `Test ${'ABCDEFGHI'[i - 1]}` : (ident && ident.name) || 'You', ctl: dev, kind: 'guest', guest: true}));
 }
 function testGame(n, skin) {
   const g = T.newGame('test', uid, (ident && ident.name) || 'You', dev, skin);
@@ -786,14 +786,13 @@ function scripted(g, first, moves = []) {
 }
 const ZERO = [1, 2, 3, 4, 5, 6, 2, 4, 4, 6], TEN = [[1, 1, 2, 2, 3, 3, 4, 6, 4, 4], [[4, 5]]]; // 0 on the first roll · 10 points of leftovers
 function testJump(kind) {
-  const skin = skinOf(G), n = kind === 'fresh4' ? 4 : testPlayers, g = testGame(n, skin);
-  testPlayers = n;
+  const skin = skinOf(G), n = testPlayers, g = testGame(n, skin);
   if (kind === 'line') { for (let i = 0; i < n - 1; i++) scripted(g, ZERO); } // everyone but the last player scored 0
   if (kind === 'cap') { for (let r = 0; r < 8; r++) g.seats.forEach((_, p) => (p === 0 ? scripted(g, TEN[0], TEN[1]) : scripted(g, ZERO))); } // the first player sits at 80
   if (kind === 'close' || kind === 'runaway') {
     // Nine rounds of 0s and 10s. Close: totals end up 20–40 apart at most. Runaway: the leader is out of reach.
-    const tens = kind === 'close' ? [2, 3, 4, 3, 2] : [0, 8, 8, 8, 8];
-    const left = g.seats.map((_, p) => tens[p] || 0);
+    const tens = kind === 'close' ? [2, 3, 4, 3, 2] : g.seats.map((_, p) => (p ? 8 : 0));
+    const left = g.seats.map((_, p) => tens[p % tens.length]);
     while (g.round < T.ROUNDS && g.status === 'playing') {
       const p = g.turnIdx, roundsLeft = T.ROUNDS - g.round;
       const wantTen = left[p] > roundsLeft - 1 || (left[p] > 0 && Math.random() < left[p] / roundsLeft) || T.zeroStreak(g) >= g.seats.length - 1;
@@ -818,6 +817,7 @@ function testPanel(g) {
   <aside class="tpanel ${testOpen ? 'open' : ''}" aria-label="Test tools">
     <div class="sidehead"><h2>Test table</h2><button class="ghost" data-act="tpanel">Close</button></div>
     <p class="note">Only on this device. Nothing is saved, and it never counts toward stats. Every seat is yours.</p>
+    <h3>Players</h3><div class="tchips tcount">${[3, 4, 5, 6, 7, 8, 9, 10].map(n => chip('tplayers', n, g.seats.length === n, String(n))).join('')}</div><p class="note">Picking a number starts a new test game.</p>
     <h3>Version</h3><div class="seg">${chip('tskin', 'original', skinOf(g) === 'original', 'Original')}${chip('tskin', 'generic', skinOf(g) === 'generic', 'Generic')}</div>
     <h3>Next 10-dice roll</h3>
     <div class="tchips">${chip('tfirst', 'random', !testNext, 'Random')}${Object.keys(TPRE).map(k => chip('tfirst', k, testKey === k && !!testNext, tLabel(k, g))).join('')}</div>
@@ -826,7 +826,6 @@ function testPanel(g) {
     <h3>${esc(NM(g).gamble === 'gamble' ? 'Gamble' : NM(g).gamble)} dice</h3><div class="seg">${chip('tgamble', 'random', testGamble === 'random', 'Random')}${chip('tgamble', 'win', testGamble === 'win', 'Repeat (pays off)')}${chip('tgamble', 'bust', testGamble === 'bust', 'All different (bust)')}</div>
     <h3>Jump to</h3><div class="tchips">
       <button class="tchip" data-act="tjump" data-v="fresh">New game · ${testPlayers} players</button>
-      <button class="tchip" data-act="tjump" data-v="fresh4">New game · 4 players</button>
       <button class="tchip" data-act="tjump" data-v="line">${esc(NM(g).rolloff === 'roll-off' ? 'Roll-off' : NM(g).rolloff)} on the line</button>
       <button class="tchip" data-act="tjump" data-v="close">Final round, close (heartbeat)</button>
       <button class="tchip" data-act="tjump" data-v="runaway">Final round, runaway leader</button>
@@ -1087,6 +1086,7 @@ async function act(a, v) {
     case 'tfirst': testKey = v; testNext = TPRE[v] ? TPRE[v].d.slice() : null; return paintGame();
     case 'tgamble': testGamble = v; return paintGame();
     case 'tskin': if (G) { G = {...G, skin: v}; } return render();
+    case 'tplayers': if (busy || (dt && dt.busy())) return; testPlayers = Math.min(10, Math.max(3, +v || 3)); v = 'fresh'; // falls through: a new test game with that many
     case 'tjump': if (busy || (dt && dt.busy())) return; G = testJump(v); testOpen = false; dinged.clear(); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render();
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
     case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();

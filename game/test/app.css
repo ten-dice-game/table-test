@@ -587,3 +587,5 @@ small.ver,span.ver{font:500 12px/1 Inter,system-ui,sans-serif;color:var(--mute);
 }
 .oldlink + .oldlink{margin-top:12px}
 #rename form{max-width:340px}
+.tpanel .seg .tchip.on{background:var(--gold);color:#2b2110;box-shadow:none}
+.tcount{display:grid;grid-template-columns:repeat(8,1fr)}.tcount .tchip{padding:6px 0;text-align:center;min-height:40px}
