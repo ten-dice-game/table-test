@@ -1,6 +1,13 @@
 {
-  "version": "0.14",
+  "version": "0.15",
   "changes": [
+    {
+      "version": "0.15",
+      "notes": [
+        "The round counter stays on the current round until the last player passes the dice. “Final” waits until the last hand has been seen too.",
+        "The Sound check button is gone."
+      ]
+    },
     {
       "version": "0.14",
       "notes": [

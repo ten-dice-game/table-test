@@ -1,5 +1,5 @@
 // Everything that talks to Firebase: signing in, live tables, saving moves, and the finished-games archive.
-import { firebaseConfig } from './config.js?v=0.14';
+import { firebaseConfig } from './config.js?v=0.15';
 const TESTING = /\/test\/[^/]*$/.test(new URL(import.meta.url).pathname);
 const FB = new URL(TESTING ? '../vendor/firebase-13.5.1/' : './vendor/firebase-13.5.1/', import.meta.url).href;
 export const env = TESTING ? 'test' : 'live';

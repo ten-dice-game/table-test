@@ -1,5 +1,5 @@
-import {connect, env} from './net.js?v=0.14';
-import * as alerts from './alerts.js?v=0.14';
+import {connect, env} from './net.js?v=0.15';
+import * as alerts from './alerts.js?v=0.15';
 {
 const T = window.TD, $ = id => document.getElementById(id), app = $('app'), whoEl = $('who'), fx = $('fx');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -374,14 +374,6 @@ dlg.addEventListener('click', ev => { const b = ev.target.closest('[data-ask]');
 const COUNTS = 'Nobody wins, but every turn played still counts in the odds and in each player’s stats.';
 const names = l => l.map(esc).join(l.length === 2 ? ' and ' : ', ');
 function askEnd(g) { askUser('End this game for everyone?', '', [['End the game', `The game stops on every screen and can’t be picked up again. ${COUNTS}`, () => endGame(), 'primary']], 'Keep playing'); }
-// Test version only: three sounds to compare on a real phone, and what the sound engine says about itself.
-function soundCheck() {
-  const S = window.TDSound; if (!S) return;
-  if (!S.isOn()) return askUser('Sound check', 'Sound is off, so there is nothing to hear.', [['Turn sound on', '', () => { act('sound'); setTimeout(soundCheck, 1200); }, 'primary']], 'Leave it off');
-  const r = S.report(), top = parseInt(getComputedStyle(document.body).paddingTop) || 0;
-  askUser('Sound check', `Tap each one and listen.<br><span class="note">Version ${esc(document.documentElement.dataset.version)} · engine ${esc(r.engine)}${r.moving ? '' : ', stuck'} · clock ${r.clock.toFixed(1)} · delay ${r.delay} ms · engines ${r.builds} · mode ${esc(r.mode)} · Home Screen ${navigator.standalone ? 'yes' : 'no'} · top ${top} · ${innerWidth}×${innerHeight} of ${screen.width}×${screen.height}</span>`,
-    [['A: turn chime', '', () => { S.ding(); setTimeout(soundCheck, 1200); }, 'primary'], ['B: dice', '', () => { S.land(); setTimeout(soundCheck, 1200); }, 'primary'], ['C: the other way', '', () => { S.mediaDing().catch(() => {}); setTimeout(soundCheck, 1200); }, 'primary']], 'Done');
-}
 async function endGame() { if (await commit(g => T.endEarly(g, ident.name))) go('#tables'); }
 // Who takes over when the host goes: whoever sat down first, out of the people who have the table open now.
 function nextHost(g) {
@@ -496,7 +488,7 @@ function hubView() {
   h += '</div>' + (tv ? '' : alertRow()) + '<h3 style="margin-top:20px">Games in progress</h3><div class="tables">';
   h += inplay.length ? inplay.map(g => {
     const mine = (g.seats || []).some(s => T.controls(s, W()) || s.id === myId());
-    return `<div class="tbl locked"><span><b>${esc(String(g.id).toUpperCase())}</b> <span class="tag live">Round ${g.round} of 10</span> <span class="tag ver-${skinOf(g)}">${skinOf(g) === 'generic' ? 'Generic' : 'Original'}</span></span><span class="row">${iHost(g) ? `<button class="small" data-act="closetbl" data-v="${esc(g.id)}">End game</button>` : ''}<button class="${mine ? 'primary' : ''}" data-act="open" data-v="${esc(g.id)}">${mine ? 'Rejoin' : 'Watch'}</button></span><span class="ppl">${(g.seats || []).map(s => esc(s.name)).join(', ')}</span></div>`;
+    return `<div class="tbl locked"><span><b>${esc(String(g.id).toUpperCase())}</b> <span class="tag live">Round ${shownRound(g)} of 10</span> <span class="tag ver-${skinOf(g)}">${skinOf(g) === 'generic' ? 'Generic' : 'Original'}</span></span><span class="row">${iHost(g) ? `<button class="small" data-act="closetbl" data-v="${esc(g.id)}">End game</button>` : ''}<button class="${mine ? 'primary' : ''}" data-act="open" data-v="${esc(g.id)}">${mine ? 'Rejoin' : 'Watch'}</button></span><span class="ppl">${(g.seats || []).map(s => esc(s.name)).join(', ')}</span></div>`;
   }).join('') : '<p class="empty">Nothing in progress.</p>';
   h += '</div></section></div></section>';
   const s = stats(games.filter(g => !g.excluded && counted(g))), top = s.players.filter(a => a.games);
@@ -627,9 +619,9 @@ function rolloffResult(g) {
 }
 function sheetView(g) {
   const z = T.zeroed(g), t = T.totals(g), b = T.bests(g), on = g.status === 'playing';
-  const cell = (p, r) => { const i = g.turns.findIndex(x => x.p === p && x.round === r); if (i < 0) return `<td class="${on && r === g.round && p === g.turnIdx ? 'cur' : ''}"></td>`; const tn = g.turns[i];
+  const cell = (p, r) => { const i = g.turns.findIndex(x => x.p === p && x.round === r); if (i < 0) return `<td class="${on && !g.awaitPass && !g.roShow && r === g.round && p === g.turnIdx ? 'cur' : ''}"></td>`; const tn = g.turns[i];
     return `<td>${z.has(i) ? `<s>${T.fmt(tn.score)}</s>` : ''}<span class="s">${T.fmt(z.has(i) ? 0 : tn.score)}</span><small>${tname(g, tn)}${tn.gamble ? ' · ' + (NM(g).gamble === 'gamble' ? 'gamble' : 'ride') : ''}</small></td>`; };
-  return `<div class="scroll"><table><thead><tr><th>Round</th>${g.seats.map((s, p) => `<th class="${on && p === g.turnIdx ? 'now' : ''}">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${Array.from({length: T.ROUNDS}, (_, k) => `<tr><td>${k + 1}</td>${g.seats.map((_, p) => cell(p, k + 1)).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${t.map(v => `<td><span class="s">${T.fmt(v)}</span></td>`).join('')}</tr><tr><td>Best turn</td>${b.map(v => `<td>${v === null ? '' : T.fmt(v)}</td>`).join('')}</tr></tfoot></table></div>`;
+  return `<div class="scroll"><table><thead><tr><th>Round</th>${g.seats.map((s, p) => `<th class="${p === holder(g) ? 'now' : ''}">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${Array.from({length: T.ROUNDS}, (_, k) => `<tr><td>${k + 1}</td>${g.seats.map((_, p) => cell(p, k + 1)).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${t.map(v => `<td><span class="s">${T.fmt(v)}</span></td>`).join('')}</tr><tr><td>Best turn</td>${b.map(v => `<td>${v === null ? '' : T.fmt(v)}</td>`).join('')}</tr></tfoot></table></div>`;
 }
 function gameStats(g) {
   const rows = g.seats.map((s, p) => { const ts = g.turns.filter(t => t.p === p), c = k => ts.filter(t => t.result === k).length, gam = ts.filter(t => t.gamble), sv = ts.filter(t => t.result === 'fill');
@@ -638,6 +630,9 @@ function gameStats(g) {
 }
 // Whose turn it is, for the highlight: the player rolling, or the one who just finished and hasn't passed the dice yet.
 const holder = g => (g.status !== 'playing' ? -1 : g.awaitPass ? (g.turns[g.awaitPass.i] || {}).p : g.turnIdx);
+// The round everyone sees: it moves on when the last player passes the dice (or the roll-off result is closed), not when their hand is scored.
+const shownRound = g => (g.awaitPass && g.turns[g.awaitPass.i] ? g.turns[g.awaitPass.i].round : g.roShow && g.rolloffs[g.roShow.i] ? g.rolloffs[g.roShow.i].round : Math.min(g.round, T.ROUNDS));
+const shownOver = g => g.status === 'over' && !g.awaitPass && !g.roShow; // "Final" waits for "See the final scores"
 function scoreboardView(g) {
   // Listed in play order so you can see who's up and who's next; place in the standings is a badge.
   const st = T.standings(g), rank = {}, lead = st[0].total, on = g.status === 'playing', n = g.seats.length;
@@ -890,9 +885,9 @@ const sndOn = () => !!(window.TDSound && TDSound.isOn()), sndLabel = () => (sndO
 function paintSound() { const b = $('snd'); b.innerHTML = sndOn() ? SPK_ON : SPK_OFF; b.setAttribute('aria-pressed', sndOn()); b.setAttribute('aria-label', sndLabel()); b.title = sndOn() ? 'Mute' : 'Turn sound on'; if ($('g-top') && G) paintGame(); }
 addEventListener('td-sound', paintSound); paintSound();
 function topBar(g) {
-  const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = Math.min(g.round, T.ROUNDS);
-  const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${g.status === 'over' || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
-  return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${g.status === 'over' ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
+  const host = T.isHost(g, W()), last = g.turns[g.turns.length - 1], r = shownRound(g), over = shownOver(g);
+  const dots = Array.from({length: T.ROUNDS}, (_, k) => `<i class="${over || k + 1 < r ? 'done' : k + 1 === r ? 'now' : ''}"></i>`).join('');
+  return `<div class="gt-left"><button class="ghost backbtn" data-act="hub" aria-label="Back to tables">‹</button><span class="code">Table ${esc(g.id.toUpperCase())}</span><span class="rounds"><b>${over ? 'Final' : `Round ${r} of ${T.ROUNDS}`}</b><span class="dots" aria-hidden="true">${dots}</span></span></div>
   <div class="gt-right">${g.status !== 'over' && (seatedHere(g) || host) ? `<span class="menuwrap"><button class="ghost" data-act="menu" aria-expanded="${menuOpen}">${host ? 'Host<span class="lg"> tools</span>' : 'Menu'}</button>${menuOpen ? `<span class="menu">${host && last && last.before ? `<button data-act="undo">Undo ${esc((g.seats[last.p] || {}).name)}’s last turn</button>` : ''}${hostAway(g) ? '<button data-act="takeover">Take over as host</button>' : ''}<button data-act="leavegame">Leave game</button>${matchMedia('(prefers-reduced-motion: reduce)').matches ? `<button data-act="still">${document.documentElement.classList.contains('still') ? 'Show dice rolling' : 'Stop dice rolling'}</button>` : ''}${host || hostAway(g) ? '<button data-act="close">End game for everyone</button>' : ''}</span>` : ''}</span>` : ''}<button class="ghost sndbtn" data-act="sound" aria-pressed="${sndOn()}" aria-label="${sndLabel()}">${sndOn() ? SPK_ON : SPK_OFF}</button><button class="ghost sidebtn" data-act="side" aria-expanded="${sideOpen}">Scores<span class="lg"> &amp; log</span></button></div>`;
 }
 function strip(g) {
@@ -900,8 +895,8 @@ function strip(g) {
   // During play each chip says where that player is in the turn order; once the game is over it shows their place.
   const justWent = g.awaitPass ? (g.turns[g.awaitPass.i] || {}).p : -1;
   const when = p => {
-    if (g.status !== 'playing') return ord(rank[p]);
     if (p === justWent) return 'Just rolled';
+    if (g.status !== 'playing') return ord(rank[p]);
     const k = (p - g.turnIdx + n) % n;
     return k === 0 ? (g.awaitPass ? 'Up next' : 'Up now') : k === 1 && !g.awaitPass ? 'Up next' : `${ord(k + 1 + (g.awaitPass ? 1 : 0))} up`;
   };
@@ -1095,7 +1090,6 @@ async function act(a, v) {
     case 'tjump': if (busy || (dt && dt.busy())) return; G = testJump(v); testOpen = false; dinged.clear(); if (dt) { dt.destroy(); dt = null; } app.innerHTML = ''; return render();
     case 'tfx': if (v === 'twin' && G) twinFx(G); if (v === 'ding' && window.TDSound) TDSound.ding(); if (v === 'dice' && window.TDSound) [0, 70, 130, 210, 260].forEach(ms => setTimeout(() => TDSound.land(), ms)); if (v === 'chalk') { chalkFx(); if (window.TDSound) { loadClips(); if (!TDSound.clip('chalk', .9)) setTimeout(() => TDSound.clip('chalk', .9), 600); } } if (v === 'bush' && window.TDSound) { loadClips(); if (!TDSound.clip('bush')) setTimeout(() => TDSound.clip('bush'), 600); } return;
     case 'still': store.set('td-still', document.documentElement.classList.toggle('still') ? '1' : '0'); return paintGame();
-    case 'soundcheck': return soundCheck();
     case 'sound': if (window.TDSound) { TDSound.setOn(!TDSound.isOn()); if (TDSound.isOn()) TDSound.ding(); } return;
     case 'ro-ok': return commit(g => T.ackRolloff(g, dev, tableDevs(g)));
     case 'ro-force': return commit(g => !!g.roShow && clock() - (Date.parse(g.roShow.at) || 0) >= T.PASS_ANYONE_MS && T.ackRolloff(g));

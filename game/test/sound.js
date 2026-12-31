@@ -12,14 +12,8 @@ window.TDSound = (() => {
   function session() { try { const a = navigator.audioSession, want = on ? 'playback' : 'ambient'; if (a && a.type !== want) a.type = want; } catch (e) {} }
   session();
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
-  let away = false, dead = false, frozen = false, made = 0, builds = 0; // away: the page was hidden since the engine was built. dead: the engine isn't really playing.
+  let away = false, dead = false, frozen = false, made = 0; // away: the page was hidden since the engine was built. dead: the engine isn't really playing.
   function drop() { const c = ctx; ctx = null; heartOn = false; clearInterval(timer); timer = null; if (c) { c.onstatechange = null; try { c.close().catch(() => {}); } catch (e) {} } }
-  function wav(n, f) { // a tiny sound file, made here
-    const b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer), str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
-    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 22050, true); v.setUint32(28, 44100, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
-    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, f(i / 22050) * 32767, true);
-    let t = ''; for (let i = 0; i < b.length; i += 4096) t += String.fromCharCode(...b.subarray(i, i + 4096)); return 'data:audio/wav;base64,' + btoa(t);
-  }
   // Runs on every tap. An iPhone's engine often comes back from another app, a call or the lock screen stopped for good, or claims
   // to run in silence. Waking it isn't reliable, so the first real tap after that builds a new one.
   function wake(ev) {
@@ -51,7 +45,7 @@ window.TDSound = (() => {
   function ensure() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); made = performance.now(); away = dead = frozen = false; last = null; builds++; watch(ctx); master = ctx.createGain(); master.gain.value = on ? 1 : 0; master.connect(ctx.destination);
+      ctx = new AC(); made = performance.now(); away = dead = frozen = false; last = null; watch(ctx); master = ctx.createGain(); master.gain.value = on ? 1 : 0; master.connect(ctx.destination);
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {}); // 'suspended', or 'interrupted' on iPhones
     return ctx;
@@ -171,8 +165,5 @@ window.TDSound = (() => {
   function follow() { let v = on; try { const s = localStorage.getItem('td-sound'); if (s) v = s !== 'off'; } catch (e) {} if (v !== on) apply(v); }
   addEventListener('storage', ev => { if (ev.key === 'td-sound') follow(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') follow(); }); addEventListener('pageshow', follow);
-  // For the "Sound check" on the test version: what the engine says about itself, and the same chime played as media.
-  function report() { return {engine: ctx ? ctx.state : 'not started', clock: ctx ? ctx.currentTime : 0, moving: !dead, delay: ctx ? Math.round((ctx.outputLatency || ctx.baseLatency || 0) * 1000) : 0, builds, mode: navigator.audioSession ? navigator.audioSession.type : 'not offered', on}; }
-  function mediaDing() { return new Audio(wav(17640, t => (0.25 * Math.sin(2 * Math.PI * 660 * t) + 0.2 * Math.sin(2 * Math.PI * 990 * t)) * Math.exp(-4 * t))).play(); }
-  return {report, mediaDing, hit, land, clack, ding, heart, load, clip, setOn, isOn: () => on, heartOn: () => heartOn};
+  return {hit, land, clack, ding, heart, load, clip, setOn, isOn: () => on, heartOn: () => heartOn};
 })();
